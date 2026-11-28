@@ -5,16 +5,17 @@ of Monthly Rail Loading (40.05, rail_loading.py).
 
 The source is the mines' rake record (u_rakes_rmg.csv: id, unit, rpt_date,
 rake_no, dest, type, l_wg, f_wg), uploaded on Data Entry > Uploads
-(api_iron_ore_rakes.py). It is kept summed by month, mine, wagon type and
-destination as lump rakes and fines rakes in iron_ore_rake (repo.rake); only
-months the file holds whole are stored (monthly_rows).
+(api_iron_ore_rakes.py), or typed month by month on Data Entry > Reference
+& Records > Iron Ore Rakes from Mines (manual_rows). It is kept as total
+rakes summed by month, mine, wagon type and destination in iron_ore_rake
+(repo.rake); only months the file holds whole are stored (monthly_rows).
 
 One line is one rake whatever its destination (plants, OTH, and the
-P-prefixed pellet-fines rakes to conversion agents), split between lump and
-fines by its wagons: l_wg / (l_wg + f_wg) lump, the rest fines. A line with
-no wagons at all is left out. CGOM up to CGOM_IN_RAKES_UPTO is different:
-the record is one line a day under the mine code CGOM_TOTAL_MINE, with l_wg
-and f_wg already the number of lump and fines rakes CGOM loaded that day.
+P-prefixed pellet-fines rakes to conversion agents). A line with no wagons
+at all (l_wg and f_wg both blank or 0) is left out. CGOM up to
+CGOM_IN_RAKES_UPTO is different: the record is one line a day under the mine
+code CGOM_TOTAL_MINE, with l_wg + f_wg already the number of rakes CGOM
+loaded that day.
 The CGOM mines' own rake-by-rake lines start a month before that date; up to
 it they are the same rakes again and are left out.
 
@@ -150,12 +151,12 @@ def complete_through(last_date: str) -> str:
 
 def monthly_rows(lines: list) -> dict:
     """parse_csv's lines summed to what iron_ore_rake stores: {rows:
-    [{report_month, mine_code, wagon_code, dest, lump_rakes, fines_rakes}],
+    [{report_month, mine_code, wagon_code, dest, rakes}],
     months (the whole months the file has rakes for; a save replaces
     exactly these), not_stored (months the file holds only part of: it
     starts after their 1st or ends before their last day), skipped (rakes
     left out for having no wagons), first_date, last_date}. See the module
-    docstring for the lump / fines split and the old CGOM lines. ValueError
+    docstring for what a line counts and the old CGOM lines. ValueError
     when the file holds no whole month."""
     first, last = min(r["rpt_date"] for r in lines), max(r["rpt_date"] for r in lines)
     lo, hi = first[:7], complete_through(last)
@@ -174,16 +175,13 @@ def monthly_rows(lines: list) -> dict:
         if lump + fines <= 0:
             skipped += not in_rakes
             continue
-        if not in_rakes:
-            lump, fines = lump / (lump + fines), fines / (lump + fines)
-        s = sums.setdefault((r["report_month"], r["mine_code"], r["wagon_code"], r["dest"] or ""), [0.0, 0.0])
-        s[0] += lump
-        s[1] += fines
+        key = (r["report_month"], r["mine_code"], r["wagon_code"], r["dest"] or "")
+        sums[key] = sums.get(key, 0.0) + (lump + fines if in_rakes else 1)
     if not sums:
         raise ValueError(f"The file was not loaded. It holds no whole month ({first} to {last}): a month is saved"
                          " only when the file runs from its 1st to its last day.")
-    return {"rows": [{"report_month": m, "mine_code": mine, "wagon_code": w, "dest": d, "lump_rakes": s[0],
-                      "fines_rakes": s[1]} for (m, mine, w, d), s in sorted(sums.items())],
+    return {"rows": [{"report_month": m, "mine_code": mine, "wagon_code": w, "dest": d, "rakes": n}
+                     for (m, mine, w, d), n in sorted(sums.items())],
             "months": sorted({k[0] for k in sums}), "not_stored": sorted(not_stored), "skipped": skipped,
             "first_date": first, "last_date": last}
 
@@ -191,9 +189,9 @@ def monthly_rows(lines: list) -> dict:
 # ── manual entry (Data Entry > Reference & Records > Iron Ore Rakes) ─────────
 
 def manual_rows(month: str, entries: list) -> list:
-    """Typed rows [{mine_code, wagon_code, lump_rakes, fines_rakes}] for one
-    month -> what save_iron_ore_rakes stores (dest '': a typed month has no
-    destinations). Blank counts are 0 and all-zero rows are dropped.
+    """Typed rows [{mine_code, wagon_code, rakes}] for one month -> what
+    save_iron_ore_rakes stores (dest '': a typed month has no destinations).
+    Rows with blank or 0 rakes are dropped.
     ValueError on an unknown code, a repeated mine + wagon, a count that is
     not a number of 0 or more, or nothing left to save."""
     out, seen = [], set()
@@ -206,16 +204,12 @@ def manual_rows(month: str, entries: list) -> list:
         if (mine, wagon) in seen:
             raise ValueError(f"{mine} {WAGON_NAME[wagon]} ({wagon}) is entered twice")
         seen.add((mine, wagon))
-        counts = []
-        for k in ("lump_rakes", "fines_rakes"):
-            v = e.get(k)
-            v = 0 if v is None or v == "" else v
-            if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
-                raise ValueError(f"{mine} {wagon}: enter a number of rakes, 0 or more")
-            counts.append(float(v))
-        if sum(counts):
-            out.append({"report_month": month, "mine_code": mine, "wagon_code": wagon, "dest": "",
-                        "lump_rakes": counts[0], "fines_rakes": counts[1]})
+        v = e.get("rakes")
+        v = 0 if v is None or v == "" else v
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+            raise ValueError(f"{mine} {wagon}: enter a number of rakes, 0 or more")
+        if v:
+            out.append({"report_month": month, "mine_code": mine, "wagon_code": wagon, "dest": "", "rakes": float(v)})
     if not out:
         raise ValueError("There are no rakes to save.")
     return out
@@ -225,7 +219,7 @@ def manual_rows(month: str, entries: list) -> list:
 
 def whole(rakes):
     """A stored rake total as printed: 2 decimals, an int when it is whole
-    (every rake adds exactly 1, as lump + fines)."""
+    (every rake adds exactly 1)."""
     n = round(rakes, 2)
     return int(n) if n == int(n) else n
 

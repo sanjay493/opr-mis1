@@ -1,5 +1,5 @@
 """Iron ore rakes from mines (Rail Logistics page 40.07): the registries and
-the CSV parser on a small fixture, the lines summed to monthly lump / fines
+the CSV parser on a small fixture, the lines summed to monthly total
 rakes, the repo in a throwaway database, the upload API on an in-memory
 store, and the page data on hand-made counts."""
 from pathlib import Path
@@ -71,7 +71,7 @@ def test_refuses_repeated_id_future_date_and_empty():
         ior.parse_csv("")
 
 
-# ── lines -> monthly lump / fines rakes ──────────────────────────────────────
+# ── lines -> monthly rakes ───────────────────────────────────────────────────
 
 def _line(date, mine, lump, fines, wagon="BS", dest="BSP"):
     return {"rpt_date": date, "report_month": date[:7], "mine_code": mine, "wagon_code": wagon, "dest": dest,
@@ -79,19 +79,19 @@ def _line(date, mine, lump, fines, wagon="BS", dest="BSP"):
 
 
 def _by(monthly, *key):
-    return {tuple(r[k] for k in key): (r["lump_rakes"], r["fines_rakes"]) for r in monthly["rows"]}
+    return {tuple(r[k] for k in key): r["rakes"] for r in monthly["rows"]}
 
 
-def test_monthly_rows_split_each_rake_by_its_wagons():
+def test_monthly_rows_count_each_rake_once():
     m = ior.monthly_rows(ior.parse_csv(_text()))
     assert (m["months"], m["not_stored"], m["skipped"]) == (["2026-09", "2026-10"], [], 0)
     assert (m["first_date"], m["last_date"]) == ("2026-09-01", "2026-10-31")
     by = _by(m, "report_month", "mine_code", "wagon_code", "dest")
     assert len(by) == 9
-    assert by[("2026-09", "BOL", "BX", "DSP")] == pytest.approx((25 / 58, 33 / 58))    # 25 lump + 33 fines wagons
-    assert by[("2026-09", "BOL", "BX", "PRSP")] == (0, 1) and by[("2026-10", "DAL", "PR", "BSP")] == (1, 0)
+    assert by[("2026-09", "BOL", "BX", "DSP")] == 1                                     # 25 lump + 33 fines wagons
+    assert by[("2026-09", "BOL", "BX", "PRSP")] == 1 and by[("2026-10", "DAL", "PR", "BSP")] == 1
     assert ("2026-10", "BGM", "BS", "BSP") not in by                                    # a CGOM day total of nothing
-    assert sum(a + b for a, b in by.values()) == pytest.approx(9)                      # every rake adds 1
+    assert sum(by.values()) == 9                                                        # every rake adds 1
 
 
 def test_old_cgom_is_counted_from_its_day_totals():
@@ -102,10 +102,10 @@ def test_old_cgom_is_counted_from_its_day_totals():
         _line("2024-05-01", "DAL", 30, 40),                                    # CGOM afterwards: rake by rake
         _line("2024-05-02", "DAL", None, None, dest=None), _line("2024-05-31", "RAJ", 0, 58, dest=None)])
     by = _by(m, "report_month", "mine_code", "dest")
-    assert by[("2024-04", "BGM", "BSP")] == (4, 4)
-    assert by[("2024-04", "BOL", "BSP")] == pytest.approx((20 / 58, 38 / 58))
-    assert by[("2024-05", "DAL", "BSP")] == pytest.approx((3 / 7, 4 / 7))
-    assert by[("2024-05", "RAJ", "")] == (0, 1) and m["skipped"] == 1 and len(by) == 4   # blank dest stored as ''
+    assert by[("2024-04", "BGM", "BSP")] == 8
+    assert by[("2024-04", "BOL", "BSP")] == 1
+    assert by[("2024-05", "DAL", "BSP")] == 1
+    assert by[("2024-05", "RAJ", "")] == 1 and m["skipped"] == 1 and len(by) == 4   # blank dest stored as ''
 
 
 def test_only_whole_months_are_kept():
@@ -113,7 +113,7 @@ def test_only_whole_months_are_kept():
              _line("2026-11-04", "BOL", 1, 1)]
     m = ior.monthly_rows(lines)
     assert (m["months"], m["not_stored"]) == (["2026-10"], ["2026-09", "2026-11"])
-    assert _by(m, "report_month") == {("2026-10",): (1, 1)}
+    assert _by(m, "report_month") == {("2026-10",): 2}
     for part in (lines[:1], [_line("2026-10-01", "BOL", 1, 1), _line("2026-10-30", "BOL", 1, 1)]):
         with pytest.raises(ValueError, match="no whole month"):
             ior.monthly_rows(part)
@@ -148,7 +148,7 @@ def test_repo_round_trip(mysql_db):
     assert [c["rakes"] for c in ior.stored_counts("2026-09", "2026-09")] == [2, 1, 1]
 
     # October again with one row: October is replaced, September stays
-    october = [dict(r, lump_rakes=2.0) for r in m["rows"] if r["mine_code"] == "DAL"]
+    october = [dict(r, rakes=2.0) for r in m["rows"] if r["mine_code"] == "DAL"]
     out = rrake.save_iron_ore_rakes(october, ["2026-10"], None)
     assert out == {"rows": 1, "deleted": 5, "months": ["2026-10"]}
     assert rrake.iron_ore_rake_month_totals("2026-09", "2026-10") == pytest.approx({"2026-09": 4, "2026-10": 2})
@@ -174,7 +174,7 @@ def store(monkeypatch):
         return {"rows": len(rows), "deleted": deleted, "months": sorted(months)}
 
     monkeypatch.setattr(api.rrake, "iron_ore_rake_month_totals", lambda a, b: {
-        m: sum(r["lump_rakes"] + r["fines_rakes"] for r in rows) for m, rows in sorted(stored.items()) if a <= m <= b})
+        m: sum(r["rakes"] for r in rows) for m, rows in sorted(stored.items()) if a <= m <= b})
     monkeypatch.setattr(api.rrake, "save_iron_ore_rakes", save)
     return stored, users
 
@@ -399,19 +399,20 @@ def test_nothing_stored(counts):
 
 def test_manual_rows():
     rows = ior.manual_rows("2026-11", [
-        {"mine_code": "bol", "wagon_code": "BX", "lump_rakes": 3, "fines_rakes": 2.5},
-        {"mine_code": "DAL", "wagon_code": "BS", "lump_rakes": "", "fines_rakes": 4},
-        {"mine_code": "KRB", "wagon_code": "BY", "lump_rakes": 0, "fines_rakes": None},   # all zero: dropped
+        {"mine_code": "bol", "wagon_code": "BX", "rakes": 5.5},
+        {"mine_code": "DAL", "wagon_code": "BS", "rakes": 4},
+        {"mine_code": "KRB", "wagon_code": "BY", "rakes": 0},     # zero: dropped
+        {"mine_code": "KRB", "wagon_code": "BX", "rakes": ""},    # blank: dropped
     ])
     assert rows == [
-        {"report_month": "2026-11", "mine_code": "BOL", "wagon_code": "BX", "dest": "", "lump_rakes": 3.0, "fines_rakes": 2.5},
-        {"report_month": "2026-11", "mine_code": "DAL", "wagon_code": "BS", "dest": "", "lump_rakes": 0.0, "fines_rakes": 4.0}]
-    for bad in ([{"mine_code": "XXX", "wagon_code": "BX", "lump_rakes": 1}],
-                [{"mine_code": "BOL", "wagon_code": "ZZ", "lump_rakes": 1}],
-                [{"mine_code": "BOL", "wagon_code": "BX", "lump_rakes": -1}],
-                [{"mine_code": "BOL", "wagon_code": "BX", "lump_rakes": "3"}],
-                [{"mine_code": "BOL", "wagon_code": "BX", "lump_rakes": True}],
-                [{"mine_code": "BOL", "wagon_code": "BX", "lump_rakes": 1}, {"mine_code": "bol", "wagon_code": "bx", "fines_rakes": 1}],
+        {"report_month": "2026-11", "mine_code": "BOL", "wagon_code": "BX", "dest": "", "rakes": 5.5},
+        {"report_month": "2026-11", "mine_code": "DAL", "wagon_code": "BS", "dest": "", "rakes": 4.0}]
+    for bad in ([{"mine_code": "XXX", "wagon_code": "BX", "rakes": 1}],
+                [{"mine_code": "BOL", "wagon_code": "ZZ", "rakes": 1}],
+                [{"mine_code": "BOL", "wagon_code": "BX", "rakes": -1}],
+                [{"mine_code": "BOL", "wagon_code": "BX", "rakes": "3"}],
+                [{"mine_code": "BOL", "wagon_code": "BX", "rakes": True}],
+                [{"mine_code": "BOL", "wagon_code": "BX", "rakes": 1}, {"mine_code": "bol", "wagon_code": "bx", "rakes": 1}],
                 [{"mine_code": "BOL", "wagon_code": "BX"}], []):
         with pytest.raises(ValueError):
             ior.manual_rows("2026-11", bad)
@@ -421,14 +422,14 @@ def test_manual_month_api(store, monkeypatch):
     import api_iron_ore_rakes as api
     stored, users = store
     monkeypatch.setattr(api.rrake, "iron_ore_rake_month_rows", lambda m: [
-        {k: r[k] for k in ("mine_code", "wagon_code", "lump_rakes", "fines_rakes")} for r in stored.get(m, [])])
+        {k: r[k] for k in ("mine_code", "wagon_code", "rakes")} for r in stored.get(m, [])])
     client = _client()
     got = client.get("/api/iron-ore-rakes/month?month=2026-11").json()
     assert got["rows"] == [] and {"code": "BOL", "group": "OGOM"} in got["mines"] and len(got["wagons"]) == 7
     res = client.post("/api/iron-ore-rakes/month", json={"report_month": "2026-11", "rows": [
-        {"mine_code": "BOL", "wagon_code": "BX", "lump_rakes": 3, "fines_rakes": 1}]})
+        {"mine_code": "BOL", "wagon_code": "BX", "rakes": 4}]})
     assert res.status_code == 200, res.text
-    assert res.json()["rows"] == [{"mine_code": "BOL", "wagon_code": "BX", "lump_rakes": 3, "fines_rakes": 1}]
+    assert res.json()["rows"] == [{"mine_code": "BOL", "wagon_code": "BX", "rakes": 4}]
     assert users == ["e@sail.in"]
     assert client.post("/api/iron-ore-rakes/month", json={"report_month": "2026-11", "rows": []}).status_code == 422
     assert client.post("/api/iron-ore-rakes/month", json={"report_month": "11-2026", "rows": []}).status_code == 400

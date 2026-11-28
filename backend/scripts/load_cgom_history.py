@@ -3,9 +3,8 @@ from "Rakes 2020-2023.xlsx" (sheet `cgom`, IOC-Rajhara + Rowghat = Total, Apr 20
 to Mar 2023), into iron_ore_rake as mine BGM / wagon BS / dest BSP (the same shape
 the CSV gives CGOM up to 2024-04-30, see iron_ore_rakes.py).
 
-The sheet has no lump / fines split. A new month stores the total as lump; a month
-the rake record already holds (Nov 2022 on) keeps its lump and fines becomes the
-rest, so the total is the sheet's. Only BGM rows are written; the other mines' rows
+Each month's BGM row is set to the sheet's total (a month the rake record already
+holds, Nov 2022 on, is overwritten). Only BGM rows are written; the other mines' rows
 stay. Dry run unless --apply. A later CSV upload that covers these months replaces
 them again.
 
@@ -41,15 +40,13 @@ def main(path: str, apply: bool):
     totals = sheet_totals(path)
     assert len(totals) == 36, f"expected 36 months, found {len(totals)}"
     have = {r["report_month"]: r for r in rrake._read(
-        "SELECT report_month, lump_rakes, fines_rakes FROM iron_ore_rake WHERE mine_code = %s AND wagon_code = %s"
+        "SELECT report_month, rakes FROM iron_ore_rake WHERE mine_code = %s AND wagon_code = %s"
         " AND dest = %s", (MINE, WAGON, DEST))}
     rows = []
     for month, total in sorted(totals.items()):
         old = have.get(month)
-        lump = old["lump_rakes"] if old else total
-        rows.append({"report_month": month, "mine_code": MINE, "wagon_code": WAGON, "dest": DEST,
-                     "lump_rakes": lump, "fines_rakes": total - lump})
-        was = f"{old['lump_rakes'] + old['fines_rakes']:g}" if old else "-"
+        rows.append({"report_month": month, "mine_code": MINE, "wagon_code": WAGON, "dest": DEST, "rakes": total})
+        was = f"{old['rakes']:g}" if old else "-"
         print(f"{month}  {was:>5} -> {total:g}")
     if apply:
         print(rrake.upsert_iron_ore_rakes(rows, USER))

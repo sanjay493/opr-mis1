@@ -505,16 +505,16 @@ def save_rail_loading(report_month: str, values: Dict[str, Optional[float]], use
 
 
 # ── Iron ore rakes from mines (Rail Logistics page 40.07; iron_ore_rakes.py) ─
-# v2-only table iron_ore_rake: lump and fines rakes per month, mine, wagon
-# code and destination.
+# v2-only table iron_ore_rake: total rakes per month, mine, wagon code and
+# destination.
 
 _IRON_ORE_BATCH = 1000
 
 
 def iron_ore_rake_counts(first_month: str, last_month: str) -> List[dict]:
     """[{report_month, mine_code, wagon_code, rakes}] for first_month..last_month
-    (rakes = lump + fines, all destinations)."""
-    return _read("SELECT report_month, mine_code, wagon_code, SUM(lump_rakes + fines_rakes) AS rakes"
+    (all destinations)."""
+    return _read("SELECT report_month, mine_code, wagon_code, SUM(rakes) AS rakes"
                  " FROM iron_ore_rake WHERE report_month BETWEEN %s AND %s"
                  " GROUP BY report_month, mine_code, wagon_code"
                  " ORDER BY report_month, mine_code, wagon_code", (first_month, last_month))
@@ -523,22 +523,22 @@ def iron_ore_rake_counts(first_month: str, last_month: str) -> List[dict]:
 def iron_ore_rake_month_totals(first_month: str, last_month: str) -> Dict[str, float]:
     """{report_month: rakes stored} for first_month..last_month (months with rakes only)."""
     return {r["report_month"]: r["rakes"] for r in _read(
-        "SELECT report_month, SUM(lump_rakes + fines_rakes) AS rakes FROM iron_ore_rake"
+        "SELECT report_month, SUM(rakes) AS rakes FROM iron_ore_rake"
         " WHERE report_month BETWEEN %s AND %s GROUP BY report_month ORDER BY report_month",
         (first_month, last_month))}
 
 
 def iron_ore_rake_month_rows(month: str) -> List[dict]:
-    """[{mine_code, wagon_code, lump_rakes, fines_rakes}] stored for one month,
+    """[{mine_code, wagon_code, rakes}] stored for one month,
     all destinations summed (the manual entry form)."""
-    return _read("SELECT mine_code, wagon_code, SUM(lump_rakes) AS lump_rakes, SUM(fines_rakes) AS fines_rakes"
+    return _read("SELECT mine_code, wagon_code, SUM(rakes) AS rakes"
                  " FROM iron_ore_rake WHERE report_month = %s GROUP BY mine_code, wagon_code"
                  " ORDER BY mine_code, wagon_code", (month,))
 
 
 def save_iron_ore_rakes(rows: List[dict], months: List[str], user: Optional[str]) -> dict:
     """Store an uploaded file's monthly rows ([{report_month, mine_code,
-    wagon_code, dest, lump_rakes, fines_rakes}], iron_ore_rakes.monthly_rows)
+    wagon_code, dest, rakes}], iron_ore_rakes.monthly_rows or manual_rows)
     in one transaction: everything stored for `months` is replaced by the
     rows; other months stay. -> {rows, deleted, months}."""
     if not rows or not months:
@@ -561,11 +561,11 @@ def save_iron_ore_rakes(rows: List[dict], months: List[str], user: Optional[str]
         cur.execute("DELETE FROM iron_ore_rake WHERE report_month IN (" + ", ".join(["%s"] * len(months)) + ")",
                     months)
         deleted = cur.rowcount
-        params = [(r["report_month"], r["mine_code"], r["wagon_code"], r["dest"], r["lump_rakes"],
-                   r["fines_rakes"], user) for r in rows]
+        params = [(r["report_month"], r["mine_code"], r["wagon_code"], r["dest"], r["rakes"], user)
+                  for r in rows]
         for i in range(0, len(params), _IRON_ORE_BATCH):
-            cur.executemany("INSERT INTO iron_ore_rake (report_month, mine_code, wagon_code, dest, lump_rakes,"
-                            " fines_rakes, updated_at, updated_by) VALUES (%s, %s, %s, %s, %s, %s, NOW(), %s)",
+            cur.executemany("INSERT INTO iron_ore_rake (report_month, mine_code, wagon_code, dest, rakes,"
+                            " updated_at, updated_by) VALUES (%s, %s, %s, %s, %s, NOW(), %s)",
                             params[i:i + _IRON_ORE_BATCH])
         conn.commit()
     finally:
@@ -576,7 +576,7 @@ def save_iron_ore_rakes(rows: List[dict], months: List[str], user: Optional[str]
 
 def upsert_iron_ore_rakes(rows: List[dict], user: Optional[str]) -> dict:
     """Insert or update just these monthly rows ([{report_month, mine_code,
-    wagon_code, dest, lump_rakes, fines_rakes}], keyed by month / mine / wagon /
+    wagon_code, dest, rakes}], keyed by month / mine / wagon /
     dest). Unlike save_iron_ore_rakes the rest of each month is left as it is:
     for a hand-loaded history (CGOM before the rake record starts). -> {rows}."""
     if not rows:
@@ -595,11 +595,11 @@ def upsert_iron_ore_rakes(rows: List[dict], user: Optional[str]) -> dict:
             _keys.check_month(month)
             _keys.ensure_month(cur, month, bump=False)
         cur.executemany(
-            "INSERT INTO iron_ore_rake (report_month, mine_code, wagon_code, dest, lump_rakes, fines_rakes,"
-            " updated_at, updated_by) VALUES (%s, %s, %s, %s, %s, %s, NOW(), %s)"
-            " ON DUPLICATE KEY UPDATE lump_rakes = VALUES(lump_rakes), fines_rakes = VALUES(fines_rakes),"
+            "INSERT INTO iron_ore_rake (report_month, mine_code, wagon_code, dest, rakes,"
+            " updated_at, updated_by) VALUES (%s, %s, %s, %s, %s, NOW(), %s)"
+            " ON DUPLICATE KEY UPDATE rakes = VALUES(rakes),"
             " updated_at = NOW(), updated_by = VALUES(updated_by)",
-            [(r["report_month"], r["mine_code"], r["wagon_code"], r["dest"], r["lump_rakes"], r["fines_rakes"], user)
+            [(r["report_month"], r["mine_code"], r["wagon_code"], r["dest"], r["rakes"], user)
              for r in rows])
         conn.commit()
     finally:

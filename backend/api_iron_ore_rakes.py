@@ -1,6 +1,6 @@
 """
 API for the mines' iron ore rake file (u_rakes_rmg.csv) — see
-iron_ore_rakes.py for the parsing, the lump / fines split, the mines groups
+iron_ore_rakes.py for the parsing, what a line counts, the mines groups
 and the report page (MIS PDF page 40.07; OGOM / JGOM on page 40.05).
 Uploaded on Data Entry > Uploads; editors and admins only.
 
@@ -17,7 +17,7 @@ tens of thousands of lines are not worth passing back and forth as JSON):
 Manual entry, one month at a time (Data Entry > Reference & Records >
 Iron Ore Rakes from Mines), for months the file does not bring:
   GET  /month?month=YYYY-MM — {report_month, rows: [{mine_code, wagon_code,
-       lump_rakes, fines_rakes}] (destinations summed), mines, wagons}.
+       rakes}] (destinations summed), mines, wagons}.
   POST /month — {report_month, rows}: replaces everything stored for the
        month (iron_ore_rakes.manual_rows). A later file upload holding the
        whole month replaces it again.
@@ -45,7 +45,7 @@ def _summary(monthly: dict) -> dict:
     """What saving `monthly` (iron_ore_rakes.monthly_rows) does to the stored month totals."""
     in_file = {}
     for r in monthly["rows"]:
-        in_file[r["report_month"]] = in_file.get(r["report_month"], 0) + r["lump_rakes"] + r["fines_rakes"]
+        in_file[r["report_month"]] = in_file.get(r["report_month"], 0) + r["rakes"]
     stored = rrake.iron_ore_rake_month_totals(monthly["months"][0], monthly["months"][-1])
     months = []
     for m in monthly["months"]:
@@ -89,9 +89,7 @@ async def insert_iron_ore_rakes(file: UploadFile = File(..., description="u_rake
 
 def _month(month: str) -> dict:
     return {"report_month": month,
-            "rows": [dict(r, lump_rakes=iron_ore_rakes.whole(r["lump_rakes"]),
-                          fines_rakes=iron_ore_rakes.whole(r["fines_rakes"]))
-                     for r in rrake.iron_ore_rake_month_rows(month)],
+            "rows": [dict(r, rakes=iron_ore_rakes.whole(r["rakes"])) for r in rrake.iron_ore_rake_month_rows(month)],
             "mines": [{"code": c, "group": g} for c, g in iron_ore_rakes.MINE_GROUP.items()],
             "wagons": [{"code": c, "name": n} for c, n in iron_ore_rakes.WAGON_NAME.items()]}
 
