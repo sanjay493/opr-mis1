@@ -90,7 +90,11 @@ def test_mines_page(monkeypatch):
     monkeypatch.setattr(ior.rrake, "iron_ore_rake_dest_counts", lambda a, b: [
         {"report_month": "2026-10", "mine_code": "BOL", "dest": "BSP", "rakes": 5}])
     p = rl.generate_rail_logistics("2026-10", "mines")
-    assert p["dests"]["rows"][-1]["cells"]["BSP"] == (5, 5)
+    assert [(r["plant"], r["fy"]) for r in p["dest_trend"]] == [
+        ("Captive", "2026-27"), ("Captive", "2025-26"), ("Pellet conversion agent", "2026-27"),
+        ("Pellet conversion agent", "2025-26"), ("Sales", "2026-27"), ("Sales", "2025-26")]
+    assert p["dest_trend"][0]["first_of_plant"] and p["dest_trend"][0]["months"][6] == round(5 / 31, 2)
+    assert p["dest_trend"][0]["total"] == round(5 / 31, 2)
     assert (p["type"], p["title"]) == ("rail_logistics_mines", "Rail Logistics – Iron Ore Rake Loading from Mines")
     assert p["available"] and p["placeholder"] is None and p["subtitle"] == "Oct'26 · FY 2026-27"
     assert p["fy"] == "2026-27" and p["month_labels"][0] == "Apr" and len(p["month_labels"]) == 12

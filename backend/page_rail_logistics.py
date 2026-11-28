@@ -133,7 +133,8 @@ def mines_page(month: str) -> dict:
             "month_label": r["month_label"], "fy": r["fy"], "month_labels": month_labels(r["fy_months"]),
             "key_points": r["key_points"], "coverage_note": r["coverage_note"],
             "trend": trend_rows(r["trend"], iron_ore_rakes.ALL),
-            "mix": mix_rows(r["wagon_mix"]), "dests": r["dests"],
+            "mix": mix_rows(r["wagon_mix"]),
+            "dest_trend": trend_rows(r["dest_trend"], iron_ore_rakes.DEST_GROUPS),
             "blocks": wagon_type_blocks(r["types"], r["fy_months"], iron_ore_rakes.GROUPS, iron_ore_rakes.TOTAL, rakes_per_day=True)}
 
 

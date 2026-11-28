@@ -396,17 +396,22 @@ def test_nothing_stored(counts):
     assert ior.stored_counts("2020-04", "2026-10") == [] and ior.build_report("2026-10")["available"] is False
 
 
-def test_dest_table():
-    t = ior.dest_table("2026-10", [{"report_month": m, "mine_code": mine, "dest": d, "rakes": n} for m, mine, d, n in (
-        ("2026-09", "BOL", "BSP", 4), ("2026-10", "BOL", "BSP", 3), ("2026-10", "KRB", "PRSP", 2),
-        ("2026-10", "DAL", "BSP", 5), ("2026-10", "DAL", "XYZ", 1), ("2026-09", "RAJ", "", 6))])
-    assert t["columns"] == ior.DEST_COLUMNS + [ior.NOT_GIVEN]
-    egom, cgom, total = t["rows"]
-    assert egom["group"] == "EGOM" and egom["cells"]["BSP"] == (3, 7) and egom["cells"]["Pellet fines"] == (2, 2)
-    assert egom["cells"]["DSP"] is None and egom["total"] == (5, 9)
-    assert cgom["cells"]["Others"] == (1, 1) and cgom["cells"][ior.NOT_GIVEN] == (0, 6)    # unknown code -> Others
-    assert total["cells"]["BSP"] == (8, 12) and total["total"] == (11, 21)
-    assert ior.dest_table("2026-10", [])["columns"] == ior.DEST_COLUMNS                     # no Not given column
+def test_dest_group():
+    assert [ior.dest_group(d) for d in ("BSP", "ISP", "PRSP", "PBSL", "OTH", "XYZ", "PXX", "")] == [
+        ior.CAPTIVE, ior.CAPTIVE, ior.PELLET, ior.PELLET, ior.SALES, ior.SALES, ior.SALES, None]
+
+
+def test_dest_trend():
+    t = ior.dest_trend("2026-10", [{"report_month": m, "mine_code": mine, "dest": d, "rakes": n} for m, mine, d, n in (
+        ("2025-04", "BOL", "BSP", 4), ("2026-10", "BOL", "BSP", 3), ("2026-10", "DAL", "BSL", 5),
+        ("2026-10", "KRB", "PRSP", 2), ("2026-10", "DAL", "OTH", 1), ("2026-10", "RAJ", "", 6))])
+    assert list(t) == ior.DEST_GROUPS
+    now, last = t[ior.CAPTIVE]
+    assert (now["fy"], last["fy"]) == ("2026-27", "2025-26")             # current FY first
+    assert now["months"][6] == 8 and now["months"][0] is None and now["months"][7] is None   # Apr'26 not held, Nov after
+    assert last["months"][0] == 4 and last["months"][1] is None
+    assert t[ior.PELLET][0]["months"][6] == 2 and t[ior.SALES][0]["months"][6] == 1        # no destination: left out
+    assert t[ior.PELLET][1]["months"][0] == 0                                              # held month, no rakes there
 
 
 # ── manual entry ─────────────────────────────────────────────────────────────

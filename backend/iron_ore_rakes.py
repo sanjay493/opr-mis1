@@ -49,18 +49,20 @@ DEST_NAME = {
     "PBSP": "Pellet fines – Bhilai", "PDSP": "Pellet fines – Durgapur", "PRSP": "Pellet fines – Rourkela",
     "PBSL": "Pellet fines – Bokaro", "PISP": "Pellet fines – IISCO", "OTH": "Others",
 }
-# The page's destination columns, in print order; NOT_GIVEN is rakes stored
-# with no destination (months typed before destinations were asked for).
-DEST_COLUMNS = ["BSP", "DSP", "RSP", "BSL", "ISP", "Pellet fines", "Others"]
-NOT_GIVEN = "Not given"
+# The page's destination groups, in print order: the plants' own rakes, the
+# pellet-fines rakes to their conversion agents (P + plant), and the rest (OTH).
+PLANTS = ("BSP", "DSP", "RSP", "BSL", "ISP")
+CAPTIVE, PELLET, SALES = "Captive", "Pellet conversion agent", "Sales"
+DEST_GROUPS = [CAPTIVE, PELLET, SALES]
 
 
-def dest_column(dest: str) -> str:
-    if dest in DEST_COLUMNS:
-        return dest
+def dest_group(dest: str):
+    """The destination group of a stored dest code; None for no destination."""
     if not dest:
-        return NOT_GIVEN
-    return "Pellet fines" if dest.startswith("P") and dest[1:] in DEST_COLUMNS else "Others"
+        return None
+    if dest in PLANTS:
+        return CAPTIVE
+    return PELLET if dest.startswith("P") and dest[1:] in PLANTS else SALES
 
 
 CGOM_TOTAL_MINE = "BGM"            # not a mine: CGOM's day total, l_wg and f_wg in rakes
@@ -336,31 +338,32 @@ def coverage_note(counts: list, first_month: str):
             + ". Figures before those months leave these mines out.")
 
 
-def dest_table(month: str, counts: list) -> dict:
-    """Rakes by destination for the report month and the FY to date:
-    {columns, rows: [{group, cells: {column: (month, fytd)}, total: (month, fytd)}]}
-    with rows EGOM, CGOM, Total. `counts` are repo.rake.iron_ore_rake_dest_counts
-    for the FY's months up to `month`. NOT_GIVEN is a column only when some
-    rakes have no destination."""
-    cells = {g: {} for g in ALL}
+def dest_trend(month: str, counts: list) -> dict:
+    """Rakes by destination group, month by month, for the report month's FY
+    and the one before: {group: [{fy, months: [rakes | None] x 12}]}, current
+    FY first (rake_despatch_report.trend's shape). `counts` are
+    repo.rake.iron_ore_rake_dest_counts from the last FY's April to `month`.
+    A month the record does not hold, or after the report month, is None; a
+    month it holds with no rakes to a group is 0.
+    shortcut: rakes stored with no destination are left out of every group
+    (none from Apr 2025 on); fill dest in iron_ore_rake if older FYs are shown."""
+    start = fy_start_year(month)
+    held = {c["report_month"] for c in counts}
+    sums = {}
     for c in counts:
-        col, n = dest_column(c["dest"]), whole(c["rakes"])
-        for g in (_page_group(c["mine_code"]), TOTAL):
-            m_now, fytd = cells[g].get(col, (0, 0))
-            cells[g][col] = (m_now + (n if c["report_month"] == month else 0), fytd + n)
-    columns = DEST_COLUMNS + ([NOT_GIVEN] if NOT_GIVEN in cells[TOTAL] else [])
-    rows = []
-    for g in ALL:
-        got = [cells[g].get(col, (0, 0)) for col in columns]
-        rows.append({"group": g, "cells": {col: cells[g].get(col) for col in columns},
-                     "total": (whole(sum(a for a, _ in got)), whole(sum(b for _, b in got)))})
-    return {"columns": columns, "rows": rows}
+        g = dest_group(c["dest"])
+        if g:
+            sums[(g, c["report_month"])] = sums.get((g, c["report_month"]), 0) + c["rakes"]
+    return {g: [{"fy": fy_label(y), "months": [whole(sums.get((g, m), 0)) if m in held and m <= month else None
+                                                for m in fy_months(y)]}
+                for y in (start, start - 1)]
+            for g in DEST_GROUPS}
 
 
 def build_report(month: str) -> dict:
     """Everything page 40.07 prints for `month`, from the stored rakes:
     {available, fy, fy_months, month_label, key_points, trend, wagon_mix,
-    types, dests, coverage_note}. dests is dest_table's. trend and wagon_mix are rake_despatch_report's own shapes with
+    types, dest_trend, coverage_note}. dest_trend is dest_trend's. trend and wagon_mix are rake_despatch_report's own shapes with
     the mines groups (and Total) where it has plants (and SAIL); types is
     {group: {wagon name: {month: rakes}}} for the report month's FY.
     Months after the report month are never shown; a report month the record
@@ -389,6 +392,6 @@ def build_report(month: str) -> dict:
     shown = {m: {g: n for g, n in row.items() if n} for m, row in totals.items()}
     out.update(available=True, key_points=key_points(month, upto, totals, mix),
                trend=rdr.trend(month, shown, rows=ALL), wagon_mix=mix, types=types,
-               dests=dest_table(month, rrake.iron_ore_rake_dest_counts(months[0], month)),
+               dest_trend=dest_trend(month, rrake.iron_ore_rake_dest_counts(fy_months(start - 1)[0], month)),
                coverage_note=coverage_note(counts, first_month))
     return out
