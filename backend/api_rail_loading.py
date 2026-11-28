@@ -5,7 +5,7 @@ for the item registry and the derived rows.
 
   GET  /api/rail-loading?month=YYYY-MM — the month's rows in print order:
        {kind, code, label, value, derived, from_file}; derived rows are worked
-       out on save, from_file rows (OGOM / JGOM in a month the mines' rake
+       out on save, from_file rows (OGOM / JGOM / CGOM in a month the mines' rake
        record covers) show the record's count; both are read-only in the
        form. egom_file = the record's OGOM + JGOM, to set beside the typed EGOM.
   POST /api/rail-loading — {report_month, values: {code: rakes | null}, note?};
@@ -24,7 +24,7 @@ router = APIRouter(prefix="/api/rail-loading", tags=["rail-loading"])
 
 
 def _from_file(month: str) -> dict:
-    """{"ore_ogom": n, "ore_jgom": n} when the mines' rake record covers the month, else {}."""
+    """{"ore_ogom": n, "ore_jgom": n, "ore_bhilai": n} when the mines' rake record covers the month, else {}."""
     return rail_loading.mines_overlay(month, month).get(month, {})
 
 
@@ -37,7 +37,7 @@ def _month(month: str) -> dict:
     return {"report_month": month, "rows": rows, "note": rail_loading.get_note(month),
             "note_title": rail_loading.NOTE_TITLE, "note_lines": rail_loading.NOTE_LINES,
             "note_line_max": rail_loading.NOTE_LINE_MAX, "egom": rail_loading.EGOM,
-            "egom_parts": list(rail_loading.EGOM_PARTS), "egom_file": sum(file.values()) if file else None}
+            "egom_parts": list(rail_loading.EGOM_PARTS), "egom_file": sum(file[c] for c in rail_loading.EGOM_PARTS) if file else None}
 
 
 @router.get("")

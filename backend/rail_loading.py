@@ -69,10 +69,12 @@ _HEADINGS = ("group", "sub")
 # The stored item codes, in print order.
 CODES = tuple(code for kind, code, _label in ITEMS if kind not in _HEADINGS + ("per_day",))
 
-# OGOM and JGOM come from the mines' rake record for every month it covers
+# OGOM, JGOM and CGOM come from the mines' rake record for every month it covers
 # (mines_overlay); for such a month nothing typed is kept for them. EGOM is
 # always the figure typed from the note, as every total on this page.
 EGOM, EGOM_PARTS = "ore_ogom_jgom", ("ore_ogom", "ore_jgom")
+CGOM = "ore_bhilai"
+FILE_CODES = EGOM_PARTS + (CGOM,)   # the rows the rake record fills
 # Rows worked out from other rows when a month is entered by hand
 # (with_derived): each "Others" row is its total less the named rows entered.
 OTHERS = {  # others code: (total code, named codes)
@@ -198,20 +200,20 @@ def loading_table(rows: list, month: str) -> dict:
 
 
 def mines_overlay(first_month: str, last_month: str) -> dict:
-    """{month: {"ore_ogom": rakes, "ore_jgom": rakes}} for the months of
+    """{month: {"ore_ogom", "ore_jgom", "ore_bhilai": rakes}} for the months of
     first_month..last_month the mines' rake record holds whole
     (iron_ore_rakes.stored_counts); a month uploaded part-way stays typed."""
     totals = iron_ore_rakes.group_totals(iron_ore_rakes.stored_counts(first_month, last_month))
-    return {m: {"ore_ogom": t["OGOM"], "ore_jgom": t["JGOM"]} for m, t in totals.items()}
+    return {m: {"ore_ogom": t["OGOM"], "ore_jgom": t["JGOM"], CGOM: t["CGOM"]} for m, t in totals.items()}
 
 
 def build_page(month: str) -> dict:
     """Page 40.05's data (page_rail_logistics adds type and title). OGOM and
-    JGOM are the rake record's counts wherever it covers the month."""
+    JGOM (and CGOM) are the rake record's counts wherever it covers the month."""
     first = fy_months(fy_start_year(month))[0]
     overlay = mines_overlay(first, month)
     rows = [r for r in rrake.rail_loading_rows(first, month)
-            if not (r["report_month"] in overlay and r["item_code"] in EGOM_PARTS)]
+            if not (r["report_month"] in overlay and r["item_code"] in FILE_CODES)]
     rows += [{"report_month": m, "item_code": code, "rakes": n} for m, by in overlay.items() for code, n in by.items()]
     t = loading_table(rows, month)
     return {"available": t["has_data"], "subtitle": f"{mlabel(month)} · FY {t['fy']}",
