@@ -295,6 +295,7 @@ def counts(monkeypatch):
     stored = _counts()
     monkeypatch.setattr(ior.rrake, "iron_ore_rake_counts",
                         lambda a, b: [c for c in stored if a <= c["report_month"] <= b])
+    monkeypatch.setattr(ior.rrake, "iron_ore_rake_dest_counts", lambda a, b: [])
     return stored
 
 
@@ -395,25 +396,43 @@ def test_nothing_stored(counts):
     assert ior.stored_counts("2020-04", "2026-10") == [] and ior.build_report("2026-10")["available"] is False
 
 
+def test_dest_table():
+    t = ior.dest_table("2026-10", [{"report_month": m, "mine_code": mine, "dest": d, "rakes": n} for m, mine, d, n in (
+        ("2026-09", "BOL", "BSP", 4), ("2026-10", "BOL", "BSP", 3), ("2026-10", "KRB", "PRSP", 2),
+        ("2026-10", "DAL", "BSP", 5), ("2026-10", "DAL", "XYZ", 1), ("2026-09", "RAJ", "", 6))])
+    assert t["columns"] == ior.DEST_COLUMNS + [ior.NOT_GIVEN]
+    egom, cgom, total = t["rows"]
+    assert egom["group"] == "EGOM" and egom["cells"]["BSP"] == (3, 7) and egom["cells"]["Pellet fines"] == (2, 2)
+    assert egom["cells"]["DSP"] is None and egom["total"] == (5, 9)
+    assert cgom["cells"]["Others"] == (1, 1) and cgom["cells"][ior.NOT_GIVEN] == (0, 6)    # unknown code -> Others
+    assert total["cells"]["BSP"] == (8, 12) and total["total"] == (11, 21)
+    assert ior.dest_table("2026-10", [])["columns"] == ior.DEST_COLUMNS                     # no Not given column
+
+
 # ── manual entry ─────────────────────────────────────────────────────────────
 
 def test_manual_rows():
     rows = ior.manual_rows("2026-11", [
-        {"mine_code": "bol", "wagon_code": "BX", "rakes": 5.5},
-        {"mine_code": "DAL", "wagon_code": "BS", "rakes": 4},
-        {"mine_code": "KRB", "wagon_code": "BY", "rakes": 0},     # zero: dropped
-        {"mine_code": "KRB", "wagon_code": "BX", "rakes": ""},    # blank: dropped
+        {"mine_code": "bol", "wagon_code": "BX", "dest": "bsp", "rakes": 5.5},
+        {"mine_code": "BOL", "wagon_code": "BX", "dest": "RSP", "rakes": 2},    # same mine + wagon, other plant
+        {"mine_code": "DAL", "wagon_code": "BS", "dest": "PBSP", "rakes": 4},
+        {"mine_code": "KRB", "wagon_code": "BY", "dest": "BSL", "rakes": 0},    # zero: dropped
+        {"mine_code": "KRB", "wagon_code": "BX", "dest": "BSL", "rakes": ""},   # blank: dropped
     ])
     assert rows == [
-        {"report_month": "2026-11", "mine_code": "BOL", "wagon_code": "BX", "dest": "", "rakes": 5.5},
-        {"report_month": "2026-11", "mine_code": "DAL", "wagon_code": "BS", "dest": "", "rakes": 4.0}]
-    for bad in ([{"mine_code": "XXX", "wagon_code": "BX", "rakes": 1}],
-                [{"mine_code": "BOL", "wagon_code": "ZZ", "rakes": 1}],
-                [{"mine_code": "BOL", "wagon_code": "BX", "rakes": -1}],
-                [{"mine_code": "BOL", "wagon_code": "BX", "rakes": "3"}],
-                [{"mine_code": "BOL", "wagon_code": "BX", "rakes": True}],
-                [{"mine_code": "BOL", "wagon_code": "BX", "rakes": 1}, {"mine_code": "bol", "wagon_code": "bx", "rakes": 1}],
-                [{"mine_code": "BOL", "wagon_code": "BX"}], []):
+        {"report_month": "2026-11", "mine_code": "BOL", "wagon_code": "BX", "dest": "BSP", "rakes": 5.5},
+        {"report_month": "2026-11", "mine_code": "BOL", "wagon_code": "BX", "dest": "RSP", "rakes": 2.0},
+        {"report_month": "2026-11", "mine_code": "DAL", "wagon_code": "BS", "dest": "PBSP", "rakes": 4.0}]
+    ok = {"mine_code": "BOL", "wagon_code": "BX", "dest": "BSP"}
+    for bad in ([{**ok, "mine_code": "XXX", "rakes": 1}],
+                [{**ok, "wagon_code": "ZZ", "rakes": 1}],
+                [{**ok, "dest": "", "rakes": 1}],                   # destination required
+                [{**ok, "dest": "XYZ", "rakes": 1}],
+                [{**ok, "rakes": -1}],
+                [{**ok, "rakes": "3"}],
+                [{**ok, "rakes": True}],
+                [{**ok, "rakes": 1}, {"mine_code": "bol", "wagon_code": "bx", "dest": "bsp", "rakes": 1}],
+                [ok], []):
         with pytest.raises(ValueError):
             ior.manual_rows("2026-11", bad)
 
@@ -422,14 +441,17 @@ def test_manual_month_api(store, monkeypatch):
     import api_iron_ore_rakes as api
     stored, users = store
     monkeypatch.setattr(api.rrake, "iron_ore_rake_month_rows", lambda m: [
-        {k: r[k] for k in ("mine_code", "wagon_code", "rakes")} for r in stored.get(m, [])])
+        {k: r[k] for k in ("mine_code", "wagon_code", "dest", "rakes")} for r in stored.get(m, [])])
     client = _client()
     got = client.get("/api/iron-ore-rakes/month?month=2026-11").json()
     assert got["rows"] == [] and {"code": "BOL", "group": "OGOM"} in got["mines"] and len(got["wagons"]) == 7
+    assert {"code": "BSP", "name": "Bhilai"} in got["dests"]
     res = client.post("/api/iron-ore-rakes/month", json={"report_month": "2026-11", "rows": [
-        {"mine_code": "BOL", "wagon_code": "BX", "rakes": 4}]})
+        {"mine_code": "BOL", "wagon_code": "BX", "dest": "BSP", "rakes": 4}]})
     assert res.status_code == 200, res.text
-    assert res.json()["rows"] == [{"mine_code": "BOL", "wagon_code": "BX", "rakes": 4}]
+    assert res.json()["rows"] == [{"mine_code": "BOL", "wagon_code": "BX", "dest": "BSP", "rakes": 4}]
+    assert client.post("/api/iron-ore-rakes/month", json={"report_month": "2026-11", "rows": [
+        {"mine_code": "BOL", "wagon_code": "BX", "rakes": 4}]}).status_code == 422     # no destination
     assert users == ["e@sail.in"]
     assert client.post("/api/iron-ore-rakes/month", json={"report_month": "2026-11", "rows": []}).status_code == 422
     assert client.post("/api/iron-ore-rakes/month", json={"report_month": "11-2026", "rows": []}).status_code == 400

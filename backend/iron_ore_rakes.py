@@ -6,7 +6,7 @@ of Monthly Rail Loading (40.05, rail_loading.py).
 The source is the mines' rake record (u_rakes_rmg.csv: id, unit, rpt_date,
 rake_no, dest, type, l_wg, f_wg), uploaded on Data Entry > Uploads
 (api_iron_ore_rakes.py), or typed month by month on Data Entry > Reference
-& Records > Iron Ore Rakes from Mines (manual_rows). It is kept as total
+& Records > Iron Ore Rakes from Mines (manual_rows, with a destination on each row). It is kept as total
 rakes summed by month, mine, wagon type and destination in iron_ore_rake
 (repo.rake); only months the file holds whole are stored (monthly_rows).
 
@@ -42,7 +42,28 @@ WAGON_NAME = {
     "BS": "BOBSNM1", "BY": "BOYEL", "BX": "BOXN", "EL": "BOXN", "PR": "Private GPWIS",
     "GP": "SAIL BOXN GPWIS", "GS": "SAIL BOBSNM1 GPWIS",
 }
-CGOM_TOTAL_MINE = "BGM"             # not a mine: CGOM's day total, l_wg and f_wg in rakes
+# Destination (the file's `dest`) -> name on the entry form. P-prefixed are the
+# pellet-fines rakes for that plant, sent to its conversion agent.
+DEST_NAME = {
+    "BSP": "Bhilai", "DSP": "Durgapur", "RSP": "Rourkela", "BSL": "Bokaro", "ISP": "IISCO",
+    "PBSP": "Pellet fines – Bhilai", "PDSP": "Pellet fines – Durgapur", "PRSP": "Pellet fines – Rourkela",
+    "PBSL": "Pellet fines – Bokaro", "PISP": "Pellet fines – IISCO", "OTH": "Others",
+}
+# The page's destination columns, in print order; NOT_GIVEN is rakes stored
+# with no destination (months typed before destinations were asked for).
+DEST_COLUMNS = ["BSP", "DSP", "RSP", "BSL", "ISP", "Pellet fines", "Others"]
+NOT_GIVEN = "Not given"
+
+
+def dest_column(dest: str) -> str:
+    if dest in DEST_COLUMNS:
+        return dest
+    if not dest:
+        return NOT_GIVEN
+    return "Pellet fines" if dest.startswith("P") and dest[1:] in DEST_COLUMNS else "Others"
+
+
+CGOM_TOTAL_MINE = "BGM"            # not a mine: CGOM's day total, l_wg and f_wg in rakes
 CGOM_IN_RAKES_UPTO = "2024-04-30"   # to this date CGOM is counted from CGOM_TOTAL_MINE's lines
 GROUPS = ["EGOM", "CGOM"]       # the page's blocks
 TOTAL = "Total"
@@ -189,27 +210,30 @@ def monthly_rows(lines: list) -> dict:
 # ── manual entry (Data Entry > Reference & Records > Iron Ore Rakes) ─────────
 
 def manual_rows(month: str, entries: list) -> list:
-    """Typed rows [{mine_code, wagon_code, rakes}] for one month -> what
-    save_iron_ore_rakes stores (dest '': a typed month has no destinations).
-    Rows with blank or 0 rakes are dropped.
-    ValueError on an unknown code, a repeated mine + wagon, a count that is
-    not a number of 0 or more, or nothing left to save."""
+    """Typed rows [{mine_code, wagon_code, dest, rakes}] for one month -> what
+    save_iron_ore_rakes stores. Rows with blank or 0 rakes are dropped.
+    ValueError on an unknown or missing code (destination included), a
+    repeated mine + wagon + destination, a count that is not a number of 0
+    or more, or nothing left to save."""
     out, seen = [], set()
     for e in entries:
         mine, wagon = str(e.get("mine_code") or "").upper(), str(e.get("wagon_code") or "").upper()
+        dest = str(e.get("dest") or "").upper()
         if mine not in MINE_GROUP:
             raise ValueError(f"Unknown mine: {mine or '(blank)'}")
         if wagon not in WAGON_NAME:
             raise ValueError(f"Unknown wagon type: {wagon or '(blank)'}")
-        if (mine, wagon) in seen:
-            raise ValueError(f"{mine} {WAGON_NAME[wagon]} ({wagon}) is entered twice")
-        seen.add((mine, wagon))
+        if dest not in DEST_NAME:
+            raise ValueError(f"{mine} {wagon}: " + (f"unknown destination {dest}" if dest else "choose a destination"))
+        if (mine, wagon, dest) in seen:
+            raise ValueError(f"{mine} {WAGON_NAME[wagon]} ({wagon}) to {dest} is entered twice")
+        seen.add((mine, wagon, dest))
         v = e.get("rakes")
         v = 0 if v is None or v == "" else v
         if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
             raise ValueError(f"{mine} {wagon}: enter a number of rakes, 0 or more")
         if v:
-            out.append({"report_month": month, "mine_code": mine, "wagon_code": wagon, "dest": "", "rakes": float(v)})
+            out.append({"report_month": month, "mine_code": mine, "wagon_code": wagon, "dest": dest, "rakes": float(v)})
     if not out:
         raise ValueError("There are no rakes to save.")
     return out
@@ -312,10 +336,31 @@ def coverage_note(counts: list, first_month: str):
             + ". Figures before those months leave these mines out.")
 
 
+def dest_table(month: str, counts: list) -> dict:
+    """Rakes by destination for the report month and the FY to date:
+    {columns, rows: [{group, cells: {column: (month, fytd)}, total: (month, fytd)}]}
+    with rows EGOM, CGOM, Total. `counts` are repo.rake.iron_ore_rake_dest_counts
+    for the FY's months up to `month`. NOT_GIVEN is a column only when some
+    rakes have no destination."""
+    cells = {g: {} for g in ALL}
+    for c in counts:
+        col, n = dest_column(c["dest"]), whole(c["rakes"])
+        for g in (_page_group(c["mine_code"]), TOTAL):
+            m_now, fytd = cells[g].get(col, (0, 0))
+            cells[g][col] = (m_now + (n if c["report_month"] == month else 0), fytd + n)
+    columns = DEST_COLUMNS + ([NOT_GIVEN] if NOT_GIVEN in cells[TOTAL] else [])
+    rows = []
+    for g in ALL:
+        got = [cells[g].get(col, (0, 0)) for col in columns]
+        rows.append({"group": g, "cells": {col: cells[g].get(col) for col in columns},
+                     "total": (whole(sum(a for a, _ in got)), whole(sum(b for _, b in got)))})
+    return {"columns": columns, "rows": rows}
+
+
 def build_report(month: str) -> dict:
     """Everything page 40.07 prints for `month`, from the stored rakes:
     {available, fy, fy_months, month_label, key_points, trend, wagon_mix,
-    types, coverage_note}. trend and wagon_mix are rake_despatch_report's own shapes with
+    types, dests, coverage_note}. dests is dest_table's. trend and wagon_mix are rake_despatch_report's own shapes with
     the mines groups (and Total) where it has plants (and SAIL); types is
     {group: {wagon name: {month: rakes}}} for the report month's FY.
     Months after the report month are never shown; a report month the record
@@ -344,5 +389,6 @@ def build_report(month: str) -> dict:
     shown = {m: {g: n for g, n in row.items() if n} for m, row in totals.items()}
     out.update(available=True, key_points=key_points(month, upto, totals, mix),
                trend=rdr.trend(month, shown, rows=ALL), wagon_mix=mix, types=types,
+               dests=dest_table(month, rrake.iron_ore_rake_dest_counts(months[0], month)),
                coverage_note=coverage_note(counts, first_month))
     return out

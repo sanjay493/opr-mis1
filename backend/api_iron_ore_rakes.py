@@ -17,7 +17,7 @@ tens of thousands of lines are not worth passing back and forth as JSON):
 Manual entry, one month at a time (Data Entry > Reference & Records >
 Iron Ore Rakes from Mines), for months the file does not bring:
   GET  /month?month=YYYY-MM — {report_month, rows: [{mine_code, wagon_code,
-       rakes}] (destinations summed), mines, wagons}.
+       dest, rakes}], mines, wagons, dests}.
   POST /month — {report_month, rows}: replaces everything stored for the
        month (iron_ore_rakes.manual_rows). A later file upload holding the
        whole month replaces it again.
@@ -91,7 +91,8 @@ def _month(month: str) -> dict:
     return {"report_month": month,
             "rows": [dict(r, rakes=iron_ore_rakes.whole(r["rakes"])) for r in rrake.iron_ore_rake_month_rows(month)],
             "mines": [{"code": c, "group": g} for c, g in iron_ore_rakes.MINE_GROUP.items()],
-            "wagons": [{"code": c, "name": n} for c, n in iron_ore_rakes.WAGON_NAME.items()]}
+            "wagons": [{"code": c, "name": n} for c, n in iron_ore_rakes.WAGON_NAME.items()],
+            "dests": [{"code": c, "name": n} for c, n in iron_ore_rakes.DEST_NAME.items()]}
 
 
 @router.get("/month")

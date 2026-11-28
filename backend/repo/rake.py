@@ -528,12 +528,21 @@ def iron_ore_rake_month_totals(first_month: str, last_month: str) -> Dict[str, f
         (first_month, last_month))}
 
 
+def iron_ore_rake_dest_counts(first_month: str, last_month: str) -> List[dict]:
+    """[{report_month, mine_code, dest, rakes}] for first_month..last_month
+    (wagon types summed; dest '' = not given)."""
+    return _read("SELECT report_month, mine_code, dest, SUM(rakes) AS rakes"
+                 " FROM iron_ore_rake WHERE report_month BETWEEN %s AND %s"
+                 " GROUP BY report_month, mine_code, dest"
+                 " ORDER BY report_month, mine_code, dest", (first_month, last_month))
+
+
 def iron_ore_rake_month_rows(month: str) -> List[dict]:
-    """[{mine_code, wagon_code, rakes}] stored for one month,
-    all destinations summed (the manual entry form)."""
-    return _read("SELECT mine_code, wagon_code, SUM(rakes) AS rakes"
-                 " FROM iron_ore_rake WHERE report_month = %s GROUP BY mine_code, wagon_code"
-                 " ORDER BY mine_code, wagon_code", (month,))
+    """[{mine_code, wagon_code, dest, rakes}] stored for one month (the
+    manual entry form)."""
+    return _read("SELECT mine_code, wagon_code, dest, SUM(rakes) AS rakes"
+                 " FROM iron_ore_rake WHERE report_month = %s GROUP BY mine_code, wagon_code, dest"
+                 " ORDER BY mine_code, wagon_code, dest", (month,))
 
 
 def save_iron_ore_rakes(rows: List[dict], months: List[str], user: Optional[str]) -> dict:

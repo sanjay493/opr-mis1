@@ -69,6 +69,24 @@
     </tbody>
 </table>
 
+<div class="rlm-sec">Rakes by destination <span class="rlm-sub">— rakes, {{ page.month_label }} and FY to date</span></div>
+<table class="rlm-table">
+    <colgroup><col style="width:7%"/>{% for _ in page.dests.columns %}<col/><col/>{% endfor %}<col/><col/></colgroup>
+    <thead>
+        <tr><th rowspan="2">Mines</th>{% for c in page.dests.columns %}<th colspan="2">{{ c }}</th>{% endfor %}<th colspan="2" class="rlm-act">Total</th></tr>
+        <tr>{% for _ in page.dests.columns %}<th>{{ page.month_label[:3] }}</th><th>FYTD</th>{% endfor %}<th class="rlm-act">{{ page.month_label[:3] }}</th><th class="rlm-act">FYTD</th></tr>
+    </thead>
+    <tbody>
+    {% for r in page.dests.rows %}
+        <tr{% if r.group == 'Total' %} class="rlm-total"{% endif %}>
+            <td class="rlm-l">{{ r.group }}</td>
+            {% for c in page.dests.columns %}{% set v = r.cells[c] %}<td>{{ (v[0] if v and v[0] else none)|rl_fmt }}</td><td>{{ (v[1] if v else none)|rl_fmt }}</td>{% endfor %}
+            <td class="rlm-act">{{ r.total[0]|rl_fmt }}</td><td class="rlm-act">{{ r.total[1]|rl_fmt }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+
 <div class="rlm-sec">Rakes by wagon type, FY {{ page.fy }} <span class="rlm-sub">— mines group-wise, rakes per day, month by month</span></div>
 <table class="rlm-table">
     <colgroup><col style="width:7%"/><col style="width:17%"/>{% for _ in page.month_labels %}<col/>{% endfor %}<col style="width:8%"/></colgroup>
