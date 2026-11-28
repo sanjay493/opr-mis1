@@ -224,15 +224,18 @@ def test_api_save_drops_typed_ogom_when_the_month_has_rakes(api):
 
 def test_overlay_wins_on_the_page(monkeypatch):
     stored = _rows({"2026-09": {"ore_ogom": 290, "ore_ogom_jgom": 529, "grand_total": 2115},
-                    "2026-10": {"ore_ogom": 1, "ore_ogom_jgom": 662, "grand_total": 2293}})
+                    "2026-10": {"ore_ogom": 1, "ore_ogom_jgom": 662, "ore_total": 871, "grand_total": 2293}})
     monkeypatch.setattr(rl.rrake, "rail_loading_rows", lambda a, b: stored)
     monkeypatch.setattr(rl.rrake, "iron_ore_rake_counts", lambda a, b: [c for c in RAKES if a <= c["report_month"] <= b])
-    assert rl.mines_overlay("2026-04", "2026-10") == {"2026-10": {"ore_ogom": 381, "ore_jgom": 281, "ore_bhilai": 211}}
+    assert rl.mines_overlay("2026-04", "2026-10") == {"2026-10": {"ore_ogom": 381, "ore_jgom": 281, "ore_bhilai": 211, "ore_total": 873}}
     by = {r["code"]: r for r in rl.build_page("2026-10")["rows"]}
     assert by["ore_ogom"]["months"][5:7] == [290, 381]      # September typed (no rakes uploaded), October from the file
     assert by["ore_jgom"]["months"][5:7] == [None, 281]
     assert by["ore_bhilai"]["months"][6] == 211              # CGOM from the file too
-    assert by["ore_ogom_jgom"]["months"][6] == 662 and by["grand_total"]["months"][6] == 2293
+    assert by["ore_total"]["months"][6] == 873               # and the iron ore total, as page 40.07
+    assert by["ore_ogom_jgom"]["months"][6] == 662
+    assert by["grand_total"]["months"][6] == 2295            # typed 2293 + (record 873 - typed 871)
+    assert by["grand_total"]["months"][5] == 2115            # September: no rakes uploaded, as typed
 
 
 def test_page_shows_ogom_jgom_from_the_file_even_with_nothing_typed(monkeypatch):

@@ -69,12 +69,15 @@ _HEADINGS = ("group", "sub")
 # The stored item codes, in print order.
 CODES = tuple(code for kind, code, _label in ITEMS if kind not in _HEADINGS + ("per_day",))
 
-# OGOM, JGOM and CGOM come from the mines' rake record for every month it covers
-# (mines_overlay); for such a month nothing typed is kept for them. EGOM is
-# always the figure typed from the note, as every total on this page.
+# OGOM, JGOM, CGOM and Total iron ore come from the mines' rake record for
+# every month it covers (mines_overlay), so they match page 40.07; for such a
+# month nothing typed is kept for the mines rows. Total iron ore stays typed
+# (the note's figure) only to move the grand total by the difference
+# (build_page). EGOM is always the figure typed from the note, as every other
+# total on this page.
 EGOM, EGOM_PARTS = "ore_ogom_jgom", ("ore_ogom", "ore_jgom")
-CGOM = "ore_bhilai"
-FILE_CODES = EGOM_PARTS + (CGOM,)   # the rows the rake record fills
+CGOM, ORE_TOTAL = "ore_bhilai", "ore_total"
+FILE_CODES = EGOM_PARTS + (CGOM, ORE_TOTAL)   # the rows the rake record fills
 # Rows worked out from other rows when a month is entered by hand
 # (with_derived): each "Others" row is its total less the named rows entered.
 OTHERS = {  # others code: (total code, named codes)
@@ -200,20 +203,30 @@ def loading_table(rows: list, month: str) -> dict:
 
 
 def mines_overlay(first_month: str, last_month: str) -> dict:
-    """{month: {"ore_ogom", "ore_jgom", "ore_bhilai": rakes}} for the months of
+    """{month: {"ore_ogom", "ore_jgom", "ore_bhilai", "ore_total": rakes}} for the months of
     first_month..last_month the mines' rake record holds whole
     (iron_ore_rakes.stored_counts); a month uploaded part-way stays typed."""
     totals = iron_ore_rakes.group_totals(iron_ore_rakes.stored_counts(first_month, last_month))
-    return {m: {"ore_ogom": t["OGOM"], "ore_jgom": t["JGOM"], CGOM: t["CGOM"]} for m, t in totals.items()}
+    return {m: {"ore_ogom": t["OGOM"], "ore_jgom": t["JGOM"], CGOM: t["CGOM"], ORE_TOTAL: t["Total"]} for m, t in totals.items()}
 
 
 def build_page(month: str) -> dict:
-    """Page 40.05's data (page_rail_logistics adds type and title). OGOM and
-    JGOM (and CGOM) are the rake record's counts wherever it covers the month."""
+    """Page 40.05's data (page_rail_logistics adds type and title). OGOM,
+    JGOM, CGOM and Total iron ore are the rake record's counts wherever it
+    covers the month; the typed grand total then moves by the record's iron
+    ore total less the typed (the note's) one, so it still adds up."""
     first = fy_months(fy_start_year(month))[0]
     overlay = mines_overlay(first, month)
-    rows = [r for r in rrake.rail_loading_rows(first, month)
-            if not (r["report_month"] in overlay and r["item_code"] in FILE_CODES)]
+    stored = rrake.rail_loading_rows(first, month)
+    typed = {(r["report_month"], r["item_code"]): r["rakes"] for r in stored}
+    rows = []
+    for r in stored:
+        m, code = r["report_month"], r["item_code"]
+        if m in overlay and code in FILE_CODES:
+            continue
+        if m in overlay and code == "grand_total" and r["rakes"] is not None and typed.get((m, ORE_TOTAL)) is not None:
+            r = {**r, "rakes": r["rakes"] + overlay[m][ORE_TOTAL] - typed[(m, ORE_TOTAL)]}
+        rows.append(r)
     rows += [{"report_month": m, "item_code": code, "rakes": n} for m, by in overlay.items() for code, n in by.items()]
     t = loading_table(rows, month)
     return {"available": t["has_data"], "subtitle": f"{mlabel(month)} · FY {t['fy']}",

@@ -7,7 +7,8 @@ for the item registry and the derived rows.
        {kind, code, label, value, derived, from_file}; derived rows are worked
        out on save, from_file rows (OGOM / JGOM / CGOM in a month the mines' rake
        record covers) show the record's count; both are read-only in the
-       form. egom_file = the record's OGOM + JGOM, to set beside the typed EGOM.
+       form. Total iron ore stays typed (the note's figure): the page prints
+       the record's total and moves the grand total by the difference. egom_file = the record's OGOM + JGOM, to set beside the typed EGOM.
   POST /api/rail-loading — {report_month, values: {code: rakes | null}, note?};
        replaces the month; note is the page's typed "Inward and Outward Rakes
        wrt Steel Plants" text (one line per bullet, blank clears it). Editors
@@ -25,7 +26,8 @@ router = APIRouter(prefix="/api/rail-loading", tags=["rail-loading"])
 
 def _from_file(month: str) -> dict:
     """{"ore_ogom": n, "ore_jgom": n, "ore_bhilai": n} when the mines' rake record covers the month, else {}."""
-    return rail_loading.mines_overlay(month, month).get(month, {})
+    by = rail_loading.mines_overlay(month, month).get(month, {})
+    return {c: n for c, n in by.items() if c != rail_loading.ORE_TOTAL}
 
 
 def _month(month: str) -> dict:
