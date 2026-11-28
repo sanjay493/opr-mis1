@@ -13,13 +13,22 @@ tens of thousands of lines are not worth passing back and forth as JSON):
   2. POST /insert  — save. The file replaces what is stored for each whole
      month it holds; other months stay. 409 when a month's total would fall
      unless confirm_replace=true.
+
+Manual entry, one month at a time (Data Entry > Reference & Records >
+Iron Ore Rakes from Mines), for months the file does not bring:
+  GET  /month?month=YYYY-MM — {report_month, rows: [{mine_code, wagon_code,
+       lump_rakes, fines_rakes}] (destinations summed), mines, wagons}.
+  POST /month — {report_month, rows}: replaces everything stored for the
+       month (iron_ore_rakes.manual_rows). A later file upload holding the
+       whole month replaces it again.
 """
 import traceback
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 
 import auth as _auth
 import iron_ore_rakes
+from api_unified_techno import _validate_month
 from repo import rake as rrake
 
 router = APIRouter(prefix="/api/iron-ore-rakes", tags=["iron-ore-rakes"])
@@ -76,3 +85,30 @@ async def insert_iron_ore_rakes(file: UploadFile = File(..., description="u_rake
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Save failed: {type(e).__name__}: {e}")
+
+
+def _month(month: str) -> dict:
+    return {"report_month": month,
+            "rows": [dict(r, lump_rakes=iron_ore_rakes.whole(r["lump_rakes"]),
+                          fines_rakes=iron_ore_rakes.whole(r["fines_rakes"]))
+                     for r in rrake.iron_ore_rake_month_rows(month)],
+            "mines": [{"code": c, "group": g} for c, g in iron_ore_rakes.MINE_GROUP.items()],
+            "wagons": [{"code": c, "name": n} for c, n in iron_ore_rakes.WAGON_NAME.items()]}
+
+
+@router.get("/month")
+def iron_ore_rakes_month(month: str = Query(..., description="YYYY-MM")):
+    _validate_month(month)
+    return _month(month)
+
+
+@router.post("/month")
+def iron_ore_rakes_month_save(payload: dict, user: dict = Depends(_auth.require_editor_or_admin)):
+    month = payload.get("report_month") or ""
+    _validate_month(month)
+    try:
+        rows = iron_ore_rakes.manual_rows(month, payload.get("rows") or [])
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    saved = rrake.save_iron_ore_rakes(rows, [month], user.get("email"))
+    return {"status": "ok", "saved": saved, **_month(month)}

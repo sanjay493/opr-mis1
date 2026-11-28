@@ -419,6 +419,54 @@ def save_rake_despatch(data: Dict[str, Any], source_file: Optional[str], user: O
     return {"report_month": month, "type_months": type_months, "history_months": history_months}
 
 
+def save_rake_despatch_manual(month: str, plan_avg_day: Dict[str, Optional[float]],
+                              types: Dict[str, Dict[str, int]], user: Optional[str]) -> dict:
+    """Manual entry for one month (Data Entry > Rake Despatch from Plants):
+    each plant's plan_avg_day position metric, the month's wagon-type rows
+    (replaced) and its page-5 history total per plant (the types summed).
+    The month's upload row is created when missing (as_on = the 1st of the
+    next month, source_file 'manual entry'); an uploaded month keeps its
+    upload row and its other position, slab and export figures.
+    -> {"report_month", "plants"}."""
+    month = _keys.fit_month(month)
+    _keys.check_month(month)
+    _keys.fits("created_by", user, 190)
+    for plant, by_type in types.items():
+        _keys.fits("plant_code", plant, 8, nullable=False)
+        for wagon in by_type:
+            _keys.fits("wagon_type", wagon, 16, nullable=False)
+    y, m = int(month[:4]), int(month[5:])
+    as_on = f"{y + m // 12:04d}-{m % 12 + 1:02d}-01"
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        _ver.bump(cur)
+        _keys.ensure_month(cur, month, bump=False)
+        cur.execute("INSERT INTO rake_despatch_upload (report_month, as_on, slab_note, source_file, created_at,"
+                    " created_by) VALUES (%s, %s, NULL, 'manual entry', NOW(6), %s)"
+                    " ON DUPLICATE KEY UPDATE report_month = report_month", (month, as_on, user))
+        for plant, v in plan_avg_day.items():
+            cur.execute("DELETE FROM rake_despatch_position WHERE report_month = %s AND plant_code = %s"
+                        " AND metric = 'plan_avg_day'", (month, plant))
+            if v is not None:
+                cur.execute("INSERT INTO rake_despatch_position (report_month, plant_code, metric, value)"
+                            " VALUES (%s, %s, 'plan_avg_day', %s)", (month, plant, v))
+        cur.execute("DELETE FROM rake_despatch_type WHERE report_month = %s", (month,))
+        rows = [(month, plant, wagon, rakes) for plant, by_type in types.items() for wagon, rakes in by_type.items()]
+        if rows:
+            cur.executemany("INSERT INTO rake_despatch_type (report_month, plant_code, wagon_type, rakes)"
+                            " VALUES (%s, %s, %s, %s)", rows)
+        hist = [(month, plant, sum(by_type.values())) for plant, by_type in types.items() if by_type]
+        if hist:
+            cur.executemany("INSERT INTO rake_despatch_history (report_month, plant_code, rakes) VALUES (%s, %s, %s)"
+                            " AS new ON DUPLICATE KEY UPDATE rakes = new.rakes", hist)
+        conn.commit()
+    finally:
+        conn.close()
+    activity_context.record(f"rake_despatch/{month}", None, {"source_file": "manual entry", "plants": len(types)})
+    return {"report_month": month, "plants": sorted(types)}
+
+
 # ── Monthly rail loading (Rail Logistics page 40.05; rail_loading.py) ───────
 # v2-only table rail_loading_monthly: one row per month and item code.
 
@@ -478,6 +526,14 @@ def iron_ore_rake_month_totals(first_month: str, last_month: str) -> Dict[str, f
         "SELECT report_month, SUM(lump_rakes + fines_rakes) AS rakes FROM iron_ore_rake"
         " WHERE report_month BETWEEN %s AND %s GROUP BY report_month ORDER BY report_month",
         (first_month, last_month))}
+
+
+def iron_ore_rake_month_rows(month: str) -> List[dict]:
+    """[{mine_code, wagon_code, lump_rakes, fines_rakes}] stored for one month,
+    all destinations summed (the manual entry form)."""
+    return _read("SELECT mine_code, wagon_code, SUM(lump_rakes) AS lump_rakes, SUM(fines_rakes) AS fines_rakes"
+                 " FROM iron_ore_rake WHERE report_month = %s GROUP BY mine_code, wagon_code"
+                 " ORDER BY mine_code, wagon_code", (month,))
 
 
 def save_iron_ore_rakes(rows: List[dict], months: List[str], user: Optional[str]) -> dict:

@@ -198,3 +198,53 @@ def test_save_and_build_report(mysql_db, extracted):
     rrake.save_rake_despatch(extracted2, None, None)
     rows = rrake.rake_despatch_type_rows("2026-05", "2026-05")
     assert [(r["plant_code"], r["wagon_type"], r["rakes"]) for r in rows] == [("DSP", "BOST", 47)]
+
+
+# ── manual entry ─────────────────────────────────────────────────────────────
+
+def test_manual_entry_end_to_end(mysql_db, extracted):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    import api_rake_despatch as api
+    import page_rail_logistics
+    from repo import rake as rrake
+
+    app = FastAPI()
+    app.include_router(api.router)
+    app.dependency_overrides[api._auth.require_editor_or_admin] = lambda: {"email": "e@sail.in", "role": "editor"}
+    client = TestClient(app)
+
+    # a month with no PDF: the pages print once plan and wagon types are typed
+    assert page_rail_logistics.generate_rail_logistics("2026-11", "summary")["available"] is False
+    got = client.get("/api/rake-despatch/manual?month=2026-11").json()
+    assert got["source_file"] is None and got["types"] == {} and "BOXN" in got["wagon_types"]
+    body = {"report_month": "2026-11", "plan_avg_day": {"BSP": 7, "DSP": 3.5, "RSP": None},
+            "types": {"BSP": {"boxn": 100, "BRN": 50, "BOST": None}, "DSP": {"BOXN": 40}}}
+    res = client.post("/api/rake-despatch/manual", json=body)
+    assert res.status_code == 200, res.text
+    got = res.json()
+    assert got["source_file"] == "manual entry" and got["plan_avg_day"]["BSP"] == 7 and got["plan_avg_day"]["RSP"] is None
+    assert got["types"] == {"BSP": {"BOXN": 100, "BRN": 50}, "DSP": {"BOXN": 40}}
+    assert {(r["plant_code"], r["rakes"]) for r in rrake.rake_despatch_history_rows("2026-11", "2026-11")} == {
+        ("BSP", 150), ("DSP", 40)}
+    for part in ("summary", "history", "wagon"):
+        assert page_rail_logistics.generate_rail_logistics("2026-11", part)["available"] is True
+    h = rake_despatch_report_build("2026-11")["headline"]
+    assert h["month_actual"] == 190
+
+    # an uploaded month keeps its upload row and other position figures
+    rrake.save_rake_despatch(extracted, "Dispatch_report.pdf", "a@sail.in")
+    assert client.post("/api/rake-despatch/manual", json={
+        "report_month": "2026-10", "plan_avg_day": {"BSP": 8}, "types": {"BSP": {"BOXN": 1}}}).status_code == 200
+    assert rrake.rake_despatch_upload("2026-10")["source_file"] == "Dispatch_report.pdf"
+    pos = {(r["plant_code"], r["metric"]): r["value"] for r in rrake.rake_despatch_position_rows("2026-10")}
+    assert pos[("BSP", "plan_avg_day")] == 8 and pos[("BSP", "cumm")] == 198
+
+    for bad in ({"plan_avg_day": {"XYZ": 1}}, {"plan_avg_day": {"BSP": -1}}, {"types": {"BSP": {"BOXN": 1.5}}},
+                {"types": {"BSP": {"BO XN": 1}}}, {"plan_avg_day": {"BSP": None}}, {}):
+        assert client.post("/api/rake-despatch/manual", json={"report_month": "2026-11", **bad}).status_code == 422, bad
+
+
+def rake_despatch_report_build(month):
+    import rake_despatch_report
+    return rake_despatch_report.build_report(month)

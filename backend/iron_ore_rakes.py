@@ -188,6 +188,39 @@ def monthly_rows(lines: list) -> dict:
             "first_date": first, "last_date": last}
 
 
+# ── manual entry (Data Entry > Reference & Records > Iron Ore Rakes) ─────────
+
+def manual_rows(month: str, entries: list) -> list:
+    """Typed rows [{mine_code, wagon_code, lump_rakes, fines_rakes}] for one
+    month -> what save_iron_ore_rakes stores (dest '': a typed month has no
+    destinations). Blank counts are 0 and all-zero rows are dropped.
+    ValueError on an unknown code, a repeated mine + wagon, a count that is
+    not a number of 0 or more, or nothing left to save."""
+    out, seen = [], set()
+    for e in entries:
+        mine, wagon = str(e.get("mine_code") or "").upper(), str(e.get("wagon_code") or "").upper()
+        if mine not in MINE_GROUP:
+            raise ValueError(f"Unknown mine: {mine or '(blank)'}")
+        if wagon not in WAGON_NAME:
+            raise ValueError(f"Unknown wagon type: {wagon or '(blank)'}")
+        if (mine, wagon) in seen:
+            raise ValueError(f"{mine} {WAGON_NAME[wagon]} ({wagon}) is entered twice")
+        seen.add((mine, wagon))
+        counts = []
+        for k in ("lump_rakes", "fines_rakes"):
+            v = e.get(k)
+            v = 0 if v is None or v == "" else v
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+                raise ValueError(f"{mine} {wagon}: enter a number of rakes, 0 or more")
+            counts.append(float(v))
+        if sum(counts):
+            out.append({"report_month": month, "mine_code": mine, "wagon_code": wagon, "dest": "",
+                        "lump_rakes": counts[0], "fines_rakes": counts[1]})
+    if not out:
+        raise ValueError("There are no rakes to save.")
+    return out
+
+
 # ── counts -> groups, wagon names, report ────────────────────────────────────
 
 def whole(rakes):

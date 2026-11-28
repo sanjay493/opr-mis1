@@ -12,20 +12,24 @@ Flow (as /api/coal-co2):
      figures unless confirm_replace=true.
   3. GET /report?month=YYYY-MM — the report page's data.
      GET /months — uploaded months, newest first.
+  4. GET/POST /manual — manual entry of what pages 40.1-40.3 print for one
+     month (plan avg/day, rakes by plant x wagon type), for months with no PDF.
 """
 import os
+import re
 import sys
 import tempfile
 import traceback
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 
 sys.path.insert(0, str(Path(__file__).parent / "excel_extractors"))
 from pdf_extractor_rake_despatch import extract  # noqa: E402
 
 from api_unified_techno import _validate_month  # noqa: E402
+import auth as _auth  # noqa: E402
 from auth import get_current_user_optional  # noqa: E402
 from repo import rake as rrake  # noqa: E402
 import rake_despatch_report  # noqa: E402
@@ -126,3 +130,67 @@ def rake_despatch_months():
 def rake_despatch_report_data(month: str = Query(..., description="YYYY-MM")):
     _validate_month(month)
     return rake_despatch_report.build_report(month)
+
+
+# ── manual entry (Data Entry > Reference & Records > Rake Despatch from Plants) ─
+# What MIS pages 40.1-40.3 print for a month the PDF did not bring: each
+# plant's plan avg/day and its rakes by wagon type (repo.rake.save_rake_despatch_manual).
+
+# The wagon types the Despatch Summary Report prints; types already stored are offered too.
+WAGON_TYPES = ["BOXN", "BRN", "BFNS", "BOST", "BOSM", "LRN", "SHRN", "FMP", "CONCOR", "DMT", "FOULAD"]
+
+
+def _manual(month: str) -> dict:
+    start = rake_despatch_report.fy_start_year(month)
+    first = rake_despatch_report.fy_months(start - 1)[0]
+    types = {}
+    for r in rrake.rake_despatch_type_rows(month, month):
+        types.setdefault(r["plant_code"], {})[r["wagon_type"]] = r["rakes"]
+    seen = {r["wagon_type"] for r in rrake.rake_despatch_type_rows(first, month)}
+    upload = rrake.rake_despatch_upload(month)
+    plan = {r["plant_code"]: r["value"] for r in rrake.rake_despatch_position_rows(month) if r["metric"] == "plan_avg_day"}
+    return {"report_month": month, "plants": rake_despatch_report.PLANTS,
+            "wagon_types": WAGON_TYPES + sorted(seen - set(WAGON_TYPES)),
+            "source_file": upload["source_file"] if upload else None,
+            "plan_avg_day": {p: plan.get(p) for p in rake_despatch_report.PLANTS}, "types": types}
+
+
+def _count(v, what, integer):
+    if v is None or v == "":
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 or (integer and v != int(v)):
+        raise HTTPException(status_code=422, detail=f"{what}: enter {'a whole number' if integer else 'a number'}, 0 or more")
+    return int(v) if integer else float(v)
+
+
+@router.get("/manual")
+def rake_despatch_manual(month: str = Query(..., description="YYYY-MM")):
+    _validate_month(month)
+    return _manual(month)
+
+
+@router.post("/manual")
+def rake_despatch_manual_save(payload: dict, user: dict = Depends(_auth.require_editor_or_admin)):
+    """Body: {report_month, plan_avg_day: {plant: n|null}, types: {plant: {wagon type: rakes|null}}}."""
+    month = payload.get("report_month") or ""
+    _validate_month(month)
+    plants = rake_despatch_report.PLANTS
+    plan, types = {}, {}
+    for p, v in (payload.get("plan_avg_day") or {}).items():
+        if p not in plants:
+            raise HTTPException(status_code=422, detail=f"Unknown plant: {p}")
+        plan[p] = _count(v, f"{p} plan avg/day", integer=False)
+    for p, by_type in (payload.get("types") or {}).items():
+        if p not in plants:
+            raise HTTPException(status_code=422, detail=f"Unknown plant: {p}")
+        for wagon, v in (by_type or {}).items():
+            wagon = str(wagon).strip().upper()
+            if not re.fullmatch(r"[A-Z0-9]{1,16}", wagon):
+                raise HTTPException(status_code=422, detail=f"Wagon type {wagon!r}: letters and digits, up to 16")
+            n = _count(v, f"{p} {wagon}", integer=True)
+            if n is not None:
+                types.setdefault(p, {})[wagon] = n
+    if not types and all(v is None for v in plan.values()):
+        raise HTTPException(status_code=422, detail="There is nothing to save.")
+    saved = rrake.save_rake_despatch_manual(month, plan, types, user.get("email"))
+    return {"status": "ok", "saved": saved, **_manual(month)}

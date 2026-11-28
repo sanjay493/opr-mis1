@@ -74,6 +74,8 @@ export const ENTRY_GROUPS = [
       { id: 'bf-benchmark', label: 'Large BF Benchmarking', description: 'Non-SAIL large BFs and their per-FY figures, plus SAIL BF working volume.' },
       { id: 'rail-report', label: 'Rail Production & Dispatch (Page 18.5)', description: 'One financial year at a time; running Apr-to-date cumulative for the open FY.' },
       { id: 'rail-loading', label: 'Monthly Rail Loading (Page 40.05)', description: 'Rakes loaded in the month by commodity: iron ore by mines group, flux by mine, ports, coal, plant despatch and export.' },
+      { id: 'iron-ore-rakes', label: 'Iron Ore Rakes from Mines (Page 40.07)', description: 'Iron ore rakes loaded at each mine by wagon type (lump / fines), for months the mines rake file does not cover.' },
+      { id: 'rake-despatch', label: 'Steel Rake Despatch from Plants (Pages 40.1-40.3)', description: 'Plan rakes/day and rakes despatched by plant and wagon type, for months with no Despatch Summary Report PDF.' },
       { id: 'mining-leases', label: 'Mining Leases (Annexure-1)', description: 'SAIL mining leases table: one row per lease, with merged mine / state / mineral / reserves / status cells.' },
       { id: 'ready-reckoner', label: 'Ready Reckoner', description: 'Unit-wise capacity and product-mix reference tables.' },
       { id: 'major-unit-daily', label: '5 ISPs Major Units Daily Records', description: 'Best-ever daily production figures for major units (Annexure-3).' },

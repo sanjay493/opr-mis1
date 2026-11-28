@@ -63,6 +63,10 @@ export const NAV_ITEMS = [
         children: [
           { label: 'Monthly Rail Loading Entry (Page 40.05)', link: '/data-entry/reference?tab=rail-loading', icon: '🚆',
             desc: 'Rakes loaded in the month by commodity: iron ore by mines group, flux by mine, ports, coal, plant despatch and export.' },
+          { label: 'Iron Ore Rakes from Mines Entry (Page 40.07)', link: '/data-entry/reference?tab=iron-ore-rakes', icon: '⛏️',
+            desc: 'Iron ore rakes loaded at each mine by wagon type, for months the mines rake file does not cover.' },
+          { label: 'Steel Rake Despatch Entry (Pages 40.1-40.3)', link: '/data-entry/reference?tab=rake-despatch', icon: '🚂',
+            desc: 'Plan rakes/day and rakes despatched by plant and wagon type, for months with no Despatch Summary Report PDF.' },
           { label: 'Rake Despatch PDF & Iron Ore Rakes CSV Upload', link: '/data-entry/uploads#rail-logistics', icon: '📤',
             desc: 'Upload the Rail Movement Cell\'s Despatch Summary Report (PDF) and the mines\' rake record (u_rakes_rmg.csv).' },
           { label: 'Rakes Detention (Pages 1026-1040)', link: '/data-entry/rake-detention', icon: '🚃',

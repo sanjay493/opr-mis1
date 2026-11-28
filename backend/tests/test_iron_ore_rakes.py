@@ -393,3 +393,43 @@ def test_complete_through(last_date, through):
 def test_nothing_stored(counts):
     counts[:] = []
     assert ior.stored_counts("2020-04", "2026-10") == [] and ior.build_report("2026-10")["available"] is False
+
+
+# ── manual entry ─────────────────────────────────────────────────────────────
+
+def test_manual_rows():
+    rows = ior.manual_rows("2026-11", [
+        {"mine_code": "bol", "wagon_code": "BX", "lump_rakes": 3, "fines_rakes": 2.5},
+        {"mine_code": "DAL", "wagon_code": "BS", "lump_rakes": "", "fines_rakes": 4},
+        {"mine_code": "KRB", "wagon_code": "BY", "lump_rakes": 0, "fines_rakes": None},   # all zero: dropped
+    ])
+    assert rows == [
+        {"report_month": "2026-11", "mine_code": "BOL", "wagon_code": "BX", "dest": "", "lump_rakes": 3.0, "fines_rakes": 2.5},
+        {"report_month": "2026-11", "mine_code": "DAL", "wagon_code": "BS", "dest": "", "lump_rakes": 0.0, "fines_rakes": 4.0}]
+    for bad in ([{"mine_code": "XXX", "wagon_code": "BX", "lump_rakes": 1}],
+                [{"mine_code": "BOL", "wagon_code": "ZZ", "lump_rakes": 1}],
+                [{"mine_code": "BOL", "wagon_code": "BX", "lump_rakes": -1}],
+                [{"mine_code": "BOL", "wagon_code": "BX", "lump_rakes": "3"}],
+                [{"mine_code": "BOL", "wagon_code": "BX", "lump_rakes": True}],
+                [{"mine_code": "BOL", "wagon_code": "BX", "lump_rakes": 1}, {"mine_code": "bol", "wagon_code": "bx", "fines_rakes": 1}],
+                [{"mine_code": "BOL", "wagon_code": "BX"}], []):
+        with pytest.raises(ValueError):
+            ior.manual_rows("2026-11", bad)
+
+
+def test_manual_month_api(store, monkeypatch):
+    import api_iron_ore_rakes as api
+    stored, users = store
+    monkeypatch.setattr(api.rrake, "iron_ore_rake_month_rows", lambda m: [
+        {k: r[k] for k in ("mine_code", "wagon_code", "lump_rakes", "fines_rakes")} for r in stored.get(m, [])])
+    client = _client()
+    got = client.get("/api/iron-ore-rakes/month?month=2026-11").json()
+    assert got["rows"] == [] and {"code": "BOL", "group": "OGOM"} in got["mines"] and len(got["wagons"]) == 7
+    res = client.post("/api/iron-ore-rakes/month", json={"report_month": "2026-11", "rows": [
+        {"mine_code": "BOL", "wagon_code": "BX", "lump_rakes": 3, "fines_rakes": 1}]})
+    assert res.status_code == 200, res.text
+    assert res.json()["rows"] == [{"mine_code": "BOL", "wagon_code": "BX", "lump_rakes": 3, "fines_rakes": 1}]
+    assert users == ["e@sail.in"]
+    assert client.post("/api/iron-ore-rakes/month", json={"report_month": "2026-11", "rows": []}).status_code == 422
+    assert client.post("/api/iron-ore-rakes/month", json={"report_month": "11-2026", "rows": []}).status_code == 400
+    assert _client(logged_in=False).post("/api/iron-ore-rakes/month", json={"report_month": "2026-11"}).status_code in (401, 403)
