@@ -13,6 +13,7 @@ const NAVY = '#1e3a8a';
 const RUST = '#B7410E';
 const TEAL = '#0f766e';
 const SAME_FY_BG = '#bbf7d0';
+const THIS_MONTH_BG = '#fde68a'; // colors_config.json mur_this_month_bg
 
 const PERIOD_RE = /^(.*?)\s*<span class="mur-period">\((.*)\)<\/span>$/;
 
@@ -23,11 +24,12 @@ function unescapeHtml(s) {
     .replace(/&amp;/g, '&');
 }
 
-function DisplayCell({ display, bold, bg, color, sameFy }) {
+function DisplayCell({ display, bold, bg, color, sameFy, thisMonth }) {
   const text = display ?? '—';
   const m = PERIOD_RE.exec(text);
+  const fill = thisMonth ? THIS_MONTH_BG : sameFy ? SAME_FY_BG : bg;
   return (
-    <td style={{ border: BORDER, padding: '2.5px 6px', textAlign: 'center', whiteSpace: 'nowrap', fontWeight: bold || sameFy ? 700 : undefined, background: sameFy ? SAME_FY_BG : bg, color }}>
+    <td style={{ border: BORDER, padding: '2.5px 6px', textAlign: 'center', whiteSpace: 'nowrap', fontWeight: bold || sameFy || thisMonth ? 700 : undefined, background: fill, color }}>
       {m ? (
         <>
           {m[1]}{' '}
@@ -39,7 +41,7 @@ function DisplayCell({ display, bold, bg, color, sameFy }) {
 }
 
 export default function MajorUnitRecordsTemplate({ data }) {
-  const { plant_name: plantName, rows = [], same_fy_label: sameFyLabel } = data || {};
+  const { plant_name: plantName, rows = [], same_fy_label: sameFyLabel, this_month_label: thisMonthLabel } = data || {};
 
   return (
     <div>
@@ -52,8 +54,15 @@ export default function MajorUnitRecordsTemplate({ data }) {
 
       {sameFyLabel && (
         <div style={{ textAlign: 'right', fontSize: '9.5pt', marginBottom: 3 }}>
+          {thisMonthLabel && (
+            <>
+              <span style={{ display: 'inline-block', width: 18, height: 9, marginRight: 4, background: THIS_MONTH_BG, border: BORDER }} />
+              Record set in {thisMonthLabel}
+              <span style={{ display: 'inline-block', width: 14 }} />
+            </>
+          )}
           <span style={{ display: 'inline-block', width: 18, height: 9, marginRight: 4, background: SAME_FY_BG, border: BORDER }} />
-          Record set in FY {sameFyLabel}
+          Record set {thisMonthLabel ? 'earlier ' : ''}in FY {sameFyLabel}
         </div>
       )}
 
@@ -79,8 +88,8 @@ export default function MajorUnitRecordsTemplate({ data }) {
                   {row.label}
                 </td>
                 <DisplayCell display={row.annual_display} bold={highlight} bg={bg} color={color} sameFy={row.annual_same_fy} />
-                <DisplayCell display={row.monthly_display} bold={highlight} bg={bg} color={color} sameFy={row.monthly_same_fy} />
-                <DisplayCell display={row.daily_display} bold={highlight} bg={bg} color={color} sameFy={row.daily_same_fy} />
+                <DisplayCell display={row.monthly_display} bold={highlight} bg={bg} color={color} sameFy={row.monthly_same_fy} thisMonth={row.monthly_this_month} />
+                <DisplayCell display={row.daily_display} bold={highlight} bg={bg} color={color} sameFy={row.daily_same_fy} thisMonth={row.daily_this_month} />
               </tr>
             );
           })}

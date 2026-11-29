@@ -443,6 +443,10 @@ def generate_major_unit_page(plant_code: str, report_month: str = None) -> dict:
                 "annual_same_fy": bool(report_month and fy_best and fy_best["period"] == _fy_label(report_fy)),
                 "monthly_same_fy": bool(report_month and month_best and _fy_of(month_best["month"]) == report_fy),
                 "daily_same_fy": bool(report_month and _daily_in_fy(daily, report_fy)),
+                # Set in the report month itself: a different shade from the rest of the FY.
+                "monthly_this_month": bool(report_month and month_best and month_best["month"] == report_month),
+                "daily_this_month": bool(report_month and _daily_in_fy(daily, report_fy)
+                                         and daily["date"][:7] == report_month),
             })
     finally:
         conn.close()
@@ -455,4 +459,6 @@ def generate_major_unit_page(plant_code: str, report_month: str = None) -> dict:
         "rows": rows,
         "same_fy_label": (_fy_label(report_fy) if any(
             r["annual_same_fy"] or r["monthly_same_fy"] or r["daily_same_fy"] for r in rows) else ""),
+        "this_month_label": (_mon_label(report_month) if any(
+            r["monthly_this_month"] or r["daily_this_month"] for r in rows) else ""),
     }
