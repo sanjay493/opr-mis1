@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import GlobalNavbar from '@/components/GlobalNavbar';
-import { NAV_ITEMS, ACCOUNT_LINKS, ADMIN_LINKS } from '@/components/navItems';
+import { NAV_ITEMS, NAV_LINKS, ENTER, ACCOUNT_LINKS, ADMIN_LINKS } from '@/components/navItems';
 import { ENTRY_GROUPS } from '@/components/entry/entryGroups';
 import { REPORT_GROUPS } from '@/components/reports/reportGroups';
 import { TECHNO_TABS } from '@/components/techno/technoTabs';
@@ -16,8 +16,13 @@ import s from './sitemap.module.css';
 
 const SELF = '/sitemap';
 
-// A navbar link's own tabs, if it is a grouped page.
+// A navbar link's own tabs, if it is a grouped page; a tab the menu also
+// links on its own is listed there only, not twice.
 function tabsOf(link) {
+  return allTabsOf(link).filter((t) => !NAV_LINKS.has(t.link));
+}
+
+function allTabsOf(link) {
   const entry = ENTRY_GROUPS.find((g) => g.route === link);
   if (entry) return entry.tabs.map((t) => ({ label: t.label, link: `${entry.route}?tab=${t.id}`, desc: t.description }));
   const report = REPORT_GROUPS.find((g) => g.route === link);
@@ -49,7 +54,7 @@ function buildTree() {
     if (it.groups) {
       return {
         label: it.label, icon: it.icon,
-        link: it.label === 'Data Entry' ? '/data-entry' : undefined,
+        link: it.label === ENTER ? '/data-entry' : undefined,
         children: it.groups.map((g) => ({ label: g.groupLabel, children: g.children.map(page) })),
       };
     }

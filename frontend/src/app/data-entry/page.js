@@ -5,16 +5,20 @@ import RequireEditor from '@/components/RequireEditor';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import GlobalNavbar from '@/components/GlobalNavbar';
-import { NAV_ITEMS } from '@/components/navItems';
+import { NAV_ITEMS, UPLOAD, ENTER } from '@/components/navItems';
 import { ENTRY_GROUPS } from '@/components/entry/entryGroups';
 import ui from '@/styles/ui.module.css';
 import h from './hub.module.css';
 
-// The navbar's "Data Entry" menu (components/navItems.js), group by group, as
-// cards. A tabbed Manual Entry page has no `desc` there: its card lists its
-// tabs (components/entry/entryGroups.js). Add a page in navItems.js and it
-// shows here, in the navbar and on the sitemap.
-const GROUPS = NAV_ITEMS.find((it) => it.label === 'Data Entry').groups.map((g) => ({
+// The navbar's "Upload" and "Enter" menus (components/navItems.js), group by
+// group, as cards. A tabbed Manual Entry page has no `desc` there: its card
+// lists its tabs (components/entry/entryGroups.js). Add a page in navItems.js
+// and it shows here, in the navbar and on the sitemap.
+const menu = (label) => NAV_ITEMS.find((it) => it.label === label);
+const GROUPS = [
+  { groupLabel: 'Uploads & Extraction', children: menu(UPLOAD).submenu },
+  ...menu(ENTER).groups,
+].map((g) => ({
   title: g.groupLabel,
   sections: g.children.map((c) => {
     const tabs = ENTRY_GROUPS.find((eg) => eg.route === c.link)?.tabs;
