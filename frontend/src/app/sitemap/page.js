@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import GlobalNavbar from '@/components/GlobalNavbar';
-import { NAV_ITEMS, NAV_LINKS, ENTER, ACCOUNT_LINKS, ADMIN_LINKS } from '@/components/navItems';
+import { NAV_ITEMS, NAV_LINKS, ENTER, SUBJECTS, ACCOUNT_LINKS, ADMIN_LINKS } from '@/components/navItems';
 import { ENTRY_GROUPS } from '@/components/entry/entryGroups';
 import { REPORT_GROUPS } from '@/components/reports/reportGroups';
 import { TECHNO_TABS } from '@/components/techno/technoTabs';
@@ -134,7 +134,46 @@ function Node({ node, depth, collapsed, toggle, forceOpen }) {
   );
 }
 
+// The "By subject" view: subjects down, the navbar's menus across, each cell
+// the menu's pages on that subject (navItems.js `subject`).
+const MENUS = NAV_ITEMS.filter((it) => it.submenu || it.groups)
+  .map((it) => ({ label: it.label, icon: it.icon, pages: it.submenu || it.groups.flatMap((g) => g.children) }));
+
+function Matrix({ q }) {
+  const match = (p) => !q || [p.label, p.link, p.desc].some((x) => x && x.toLowerCase().includes(q));
+  const rows = SUBJECTS.map((sub) => ({
+    sub, cells: MENUS.map((m) => m.pages.filter((p) => [].concat(p.subject).includes(sub) && match(p))),
+  })).filter((r) => r.cells.some((c) => c.length));
+  if (!rows.length) return <p className={s.empty}>No page matches.</p>;
+  return (
+    <div className={s.matrixWrap}>
+      <table className={s.matrix}>
+        <thead>
+          <tr><th scope="col">Subject</th>{MENUS.map((m) => <th key={m.label} scope="col"><span aria-hidden>{m.icon}</span> {m.label}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.sub}>
+              <th scope="row">{r.sub}</th>
+              {r.cells.map((pages, i) => (
+                <td key={MENUS[i].label}>
+                  {pages.map((p) => (
+                    <Link key={p.link} href={p.link} className={s.node} title={p.desc ? `${p.desc}\n${p.link}` : p.link}>
+                      {p.icon && <span className={s.icon} aria-hidden>{p.icon}</span>}<span>{p.label}</span>
+                    </Link>
+                  ))}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function SitemapPage() {
+  const [view, setView] = useState('subject');
   const tree = useMemo(() => buildTree(), []);
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState(() => new Set());
@@ -170,10 +209,25 @@ export default function SitemapPage() {
           <div className={s.tools}>
             <input type="search" className={s.search} placeholder="Find a page…" value={query}
                    onChange={(e) => setQuery(e.target.value)} aria-label="Find a page" />
-            <button type="button" className={s.btn} onClick={() => setCollapsed(new Set())}>Expand all</button>
-            <button type="button" className={s.btn} onClick={() => setCollapsed(new Set(allIds))}>Collapse all</button>
+            <div className={s.views} role="group" aria-label="View">
+              {[['subject', 'By subject'], ['tree', 'By menu']].map(([v, label]) => (
+                <button key={v} type="button" className={`${s.btn} ${view === v ? s.btnOn : ''}`}
+                        aria-pressed={view === v} onClick={() => setView(v)}>{label}</button>
+              ))}
+            </div>
+            {view === 'tree' && <>
+              <button type="button" className={s.btn} onClick={() => setCollapsed(new Set())}>Expand all</button>
+              <button type="button" className={s.btn} onClick={() => setCollapsed(new Set(allIds))}>Collapse all</button>
+            </>}
           </div>
         </header>
+
+        {view === 'subject' ? (
+          <>
+            <Matrix q={q} />
+            <p className={s.note}>Menu pages only; the tabs inside each page, and the account and admin pages, are in the <b>By menu</b> view.</p>
+          </>
+        ) : <>
 
         <div className={s.rootRow}>
           <Link href="/" className={s.root}><span aria-hidden>📊</span> SAIL MIS Portal</Link>
@@ -192,6 +246,7 @@ export default function SitemapPage() {
             ))}
           </div>
         )}
+        </>}
       </main>
       </div>
     </div>

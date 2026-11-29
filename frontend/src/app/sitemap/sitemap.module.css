@@ -21,6 +21,23 @@
   border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm); background: var(--ui-surface); color: var(--ui-text);
 }
 .btn:hover { background: var(--ui-bg-subtle); }
+.views { display: inline-flex; }
+.views .btn { border-radius: 0; }
+.views .btn:first-child { border-radius: var(--ui-radius-sm) 0 0 var(--ui-radius-sm); }
+.views .btn:last-child { border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0; margin-left: -1px; }
+.btnOn, .btnOn:hover { background: var(--ui-primary); border-color: var(--ui-primary); color: #fff; }
+
+/* "By subject": subjects down, the navbar's menus across. */
+.matrixWrap { overflow-x: auto; background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-lg); box-shadow: var(--ui-shadow-sm); }
+.matrix { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 1000px; }
+.matrix th, .matrix td { border-bottom: 1px solid var(--ui-border); padding: 6px 8px; vertical-align: top; text-align: left; }
+.matrix td + td, .matrix th + th, .matrix th + td { border-left: 1px solid var(--ui-border); }
+.matrix thead th { background: var(--ui-bg-subtle); font-size: 13px; font-weight: 800; }
+.matrix thead th:first-child { width: 170px; }
+.matrix tbody th { font-size: 13px; font-weight: 800; color: var(--ui-text); }
+.matrix tbody tr:last-child > * { border-bottom: 0; }
+.matrix td .node { display: flex; }
+.note { margin: 10px 2px 0; font-size: 12px; color: var(--ui-text-secondary); }
 
 /* Root, then a rule the section cards hang from. */
 .rootRow { display: flex; justify-content: center; position: relative; padding-bottom: 18px; }
