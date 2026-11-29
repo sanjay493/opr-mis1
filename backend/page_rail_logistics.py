@@ -23,8 +23,9 @@ Slag, coke and sinter are on 40.05 only; nothing is printed twice.
 
 Every 40.1-40.3 figure comes from rake_despatch_report.build_report(month); this module
 only regroups it for the page layout, so the PDF and the web report always
-agree. No upload for the month -> each page prints its title and a
-"not uploaded" line.
+agree. No upload for the month -> the Summary prints its title and a
+"not uploaded" line; History and Wagon Types show the last uploaded month's
+figures, with "<month> not uploaded · figures up to <month>" as subtitle.
 """
 import iron_ore_rakes
 import rail_loading
@@ -144,11 +145,23 @@ def generate_rail_logistics(month: str, part: str) -> dict:
     if part == "mines":
         return {"type": "rail_logistics_mines", "title": _TITLES[part], **mines_page(month)}
     d = rdr.build_report(month)
+    subtitle = None
+    # History and Wagon Types don't need the month's own plan, so with the
+    # month not uploaded they show the figures up to the last uploaded month,
+    # saying so. The Summary (plan, attainment) stays blank rather than show
+    # an earlier month's plan under this month.
+    if not d.get("available") and part != "summary":
+        earlier = [m for m in d.get("months", []) if m < month]
+        if earlier:
+            shown = max(earlier)
+            d = rdr.build_report(shown)
+            subtitle = f"{mlabel(month)} not uploaded · figures up to {mlabel(shown)} · FY {d.get('fy')}"
     page = {"type": f"rail_logistics_{part}", "title": _TITLES[part], "available": bool(d.get("available"))}
     if not page["available"]:
         return {**page, "subtitle": mlabel(month),
                 "placeholder": f"Despatch Summary Report for {mlabel(month)} not uploaded"}
-    page.update(subtitle=f"{mlabel(month)} · FY {d['fy']}", placeholder=None, month_label=mlabel(month), fy=d["fy"])
+    page.update(subtitle=subtitle or f"{mlabel(month)} · FY {d['fy']}", placeholder=None,
+                month_label=mlabel(month), fy=d["fy"])
     src = d["source"]
     if part == "summary":
         page.update(

@@ -55,6 +55,27 @@ def test_unavailable_placeholder(monkeypatch):
         assert p["title"].startswith("Rail Logistics – Steel Rake Despatch from Plant: ")
 
 
+def test_missing_month_falls_back_except_summary(monkeypatch):
+    # Nov'26 not uploaded, Oct'26 (and a later Dec'26) are: History and Wagon
+    # Types show Oct'26 with a note; the Summary stays blank.
+    oct_report = {"report_month": "2026-10", "available": True, "fy": "2026-27", "fy_months": FY_MONTHS,
+                  "months": ["2026-10", "2026-12"], "trend": {}, "wagon_mix": {"label": "", "plants": []},
+                  "source": {"types": {}}}
+
+    def build(m):
+        if m == "2026-10":
+            return oct_report
+        return {"report_month": m, "available": False, "months": ["2026-10", "2026-12"]}
+    monkeypatch.setattr(rl.rdr, "build_report", build)
+
+    for part in ("history", "wagon"):
+        p = rl.generate_rail_logistics("2026-11", part)
+        assert p["available"] is True and p["placeholder"] is None
+        assert p["subtitle"] == "Nov'26 not uploaded · figures up to Oct'26 · FY 2026-27"
+    s = rl.generate_rail_logistics("2026-11", "summary")
+    assert s["available"] is False and s["placeholder"] == "Despatch Summary Report for Nov'26 not uploaded"
+
+
 def test_ranking_tint(monkeypatch):
     report = {"report_month": "2026-10", "available": True, "fy": "2026-27", "fy_months": FY_MONTHS,
               "headline": {}, "key_points": [], "run_rate": [],
