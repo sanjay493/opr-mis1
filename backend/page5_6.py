@@ -580,6 +580,16 @@ def _compute_ratio_series(report_month: str):
                 cs[plant].get(mo), hm[plant].get(mo), pig[plant].get(mo), hm_asp[plant].get(mo),
             ))
 
+    # Last column: the current FY till the report month, a ratio of sums like
+    # the FY columns (not an average of the monthly ratios).
+    till = "Apr" if len(cur_months) == 1 else f"Apr&ndash;{_MON_ABBR[m_num]}"
+    x_labels.append(f"FY{cur_fy % 100:02d}-{(cur_fy + 1) % 100:02d}<br/>{till}")
+    for plant in _5P:
+        ratio3[plant].append(_ratio3(
+            _sum_over(cs[plant], cur_months), _sum_over(hm[plant], cur_months),
+            _sum_over(pig[plant], cur_months), _sum_over(hm_asp[plant], cur_months),
+        ))
+
     return x_labels, len(hist_fys), ratio3
 
 
@@ -638,10 +648,16 @@ def _ratio_heatmap_html(x_labels: list, fy_point_count: int, series: dict, title
     # spare height below this block.
     _GRID_BORDER = "#e1e0d9"
 
+    # The last column is the current FY till the report month (see
+    # _compute_ratio_series): bold like the FY columns, set off by the same divider.
+    ytd = len(x_labels) - 1
+
+    def _sep(i):
+        return "border-left:1px solid #1e293b;" if i in (fy_point_count, ytd) else ""
+
     head_cells = "".join(
-        f'<th style="padding:2.5px 4px;border:1px solid {_GRID_BORDER};font-size:6.8px;'
-        f'font-weight:{"bold" if i < fy_point_count else "600"};'
-        f'{"border-left:1px solid #1e293b;" if i == fy_point_count else ""}">{lbl}</th>'
+        f'<th style="padding:2.5px 1.5px;border:1px solid {_GRID_BORDER};font-size:6.8px;'
+        f'font-weight:{"bold" if i < fy_point_count or i == ytd else "600"};{_sep(i)}">{lbl}</th>'
         for i, lbl in enumerate(x_labels)
     )
 
@@ -653,11 +669,10 @@ def _ratio_heatmap_html(x_labels: list, fy_point_count: int, series: dict, title
             bg = color or "#f8fafc"
             fg = _contrast_text(color) if color else "#94a3b8"
             text = f"{v:.3f}" if v is not None else "—"
-            sep = "border-left:1px solid #1e293b;" if i == fy_point_count else ""
             cells.append(
-                f'<td style="padding:8.5px 4px;border:1px solid {_GRID_BORDER};{sep}'
+                f'<td style="padding:8.5px 1.5px;border:1px solid {_GRID_BORDER};{_sep(i)}'
                 f'background:{bg};color:{fg};text-align:center;font-size:7px;'
-                f'font-weight:600;">{text}</td>'
+                f'font-weight:{"bold" if i == ytd else "600"};">{text}</td>'
             )
         body_rows.append(
             f'<tr><td style="padding:8.5px 4px;border:1px solid {_GRID_BORDER};'
