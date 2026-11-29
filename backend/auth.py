@@ -31,6 +31,11 @@ load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 SMTP_EMAIL = os.environ.get("SMTP_EMAIL", "")
 SMTP_APP_PASSWORD = os.environ.get("SMTP_APP_PASSWORD", "")
 JWT_SECRET = os.environ.get("JWT_SECRET", "")
+# An empty/short/placeholder key lets anyone forge a session cookie: refuse to start.
+if len(JWT_SECRET) < 32 or JWT_SECRET == "generate-a-random-hex-string-here":
+    raise RuntimeError(
+        "JWT_SECRET in backend/.env is missing, shorter than 32 characters or the .env.example "
+        "placeholder. Set one: python -c \"import secrets; print(secrets.token_hex(32))\"")
 JWT_ALGO = "HS256"
 # Sessions end after SESSION_IDLE_MINUTES with no request (every API call
 # slides the expiry forward - see renew_session_token and main.py's
