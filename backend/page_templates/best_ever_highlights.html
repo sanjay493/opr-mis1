@@ -28,11 +28,14 @@
         <td style="text-align:left;font-weight:700;color:{{ colors.text_accent_navy }};padding:3px 5px;border-top:1px solid {{ colors.misc_accent_blue }};font-size:11pt;">{{ row.label }}</td>
         {% for pk in ['month', 'quarter', 'half', 'fy', 'cy'] %}
         {% set rec = row.periods[pk] %}
-        <td style="text-align:center;vertical-align:middle;padding:3px 5px;border-top:1px solid {{ colors.misc_accent_blue }};border-left:1px solid {{ colors.misc_accent_blue }};
+        <td style="position:relative;text-align:center;vertical-align:middle;padding:3px 5px;border-top:1px solid {{ colors.misc_accent_blue }};border-left:1px solid {{ colors.misc_accent_blue }};
                    {% if rec.best and rec.best.fresh %}background:{{ colors.highlight_best_ever_bg }};{% endif %}">
           {% if rec.best %}
             {% if rec.best.fresh %}
-            <div style="display:inline-block;margin-bottom:1px;padding:0 4px;border-radius:6px;background:{{ colors.khv_assessment_amber }};color:{{ colors.text_white }};font-size:10pt;font-weight:800;">★ NEW</div><br/>
+            {# Out of the flow, upright along the cell's right edge: a NEW tag must never add a
+               line (one per row pushed the last row onto a 2nd page), and a horizontal corner
+               tag covered the last digit of 8-digit figures. #}
+            <span style="position:absolute;top:2px;right:1px;writing-mode:vertical-rl;padding:3px 0;border-radius:3px;background:{{ colors.khv_assessment_amber }};color:{{ colors.text_white }};font-size:7pt;line-height:1.25;font-weight:800;">★NEW</span>
             {% endif %}
             <span style="font-size:11pt;font-weight:700;color:{{ colors.highlight_report_fy_text if rec.best.in_report_fy else colors.text_primary }};">{% if row.key == 'Oven Pushing (nos/day)' %}{{ '%.0f'|format(rec.best.total) }}{% else %}{{ '{:,.0f}'.format(rec.best.total) }}{% endif %}</span>
             <div style="font-size:11pt;color:{{ colors.highlight_report_fy_text if rec.best.in_report_fy else colors.text_secondary }};{% if rec.best.in_report_fy %}font-weight:700;{% endif %}">{{ rec.best.period }}</div>
