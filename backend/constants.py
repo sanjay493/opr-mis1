@@ -41,6 +41,8 @@ PAGE_MODULES = {
             ("POST", "/api/techno-page-targets", False),
             ("POST", "/api/techno-sms-targets", False),
             ("POST", "/api/techno-recalculate-sail-weighted", False),
+            ("POST", "/api/bsp-bf-techno/insert", False),
+            ("POST", "/api/rsp-bf-glance/insert", False),
         ],
     },
     "production": {
@@ -53,6 +55,8 @@ PAGE_MODULES = {
             ("POST", "/api/confirm-extraction", False),
             ("POST", "/api/save-item-alias", False),
             ("POST", "/api/production-entry", False),
+            ("POST", "/api/production-item-range", False),
+            ("POST", "/api/mou-plan/insert", False),
         ],
     },
     "special_steel": {
@@ -63,6 +67,9 @@ PAGE_MODULES = {
             ("POST", "/api/special-steel/grade-clubs", False),
             ("DELETE", "/api/special-steel/grade-clubs", True),
             ("POST", "/api/special-steel-ipt-actual/bulk", False),
+            ("POST", "/api/special-steel-ipt-requirement/bulk", False),
+            ("POST", "/api/special-steel-ipt-requirement/delete", True),
+            ("POST", "/api/special-steel-physical/grid", False),
         ],
     },
     "ipt": {
@@ -77,6 +84,9 @@ PAGE_MODULES = {
         "label": "Capital Repair",
         "routes": [
             ("POST", "/api/capital-repair-entry", False),
+            ("POST", "/api/capital-repair-row", False),
+            ("POST", "/api/capital-repair-reorder", False),
+            ("DELETE", "/api/capital-repair-row/{row_id}", True),
         ],
     },
     "breakdown": {
@@ -168,6 +178,8 @@ PAGE_MODULES = {
         "label": "SAIL Mines",
         "routes": [
             ("POST", "/api/sail-mines/monthly", False),
+            ("POST", "/api/mines-production-despatch/monthly", False),
+            ("POST", "/api/mines-sales-booking", False),
         ],
     },
     "sail_1page": {
@@ -219,6 +231,34 @@ PAGE_MODULES = {
         "label": "Rake Despatch (Despatch Summary Report)",
         "routes": [
             ("POST", "/api/rake-despatch/insert", False),
+        ],
+    },
+    "rake_detention": {
+        "label": "Rake Detention",
+        "routes": [
+            ("POST", "/api/rake-detention/master", False),
+            # hides a master row; reversible, so an edit rather than a delete
+            ("POST", "/api/rake-detention/master/deactivate", False),
+            ("POST", "/api/rake-detention/grid", False),
+        ],
+    },
+    "rail_report": {
+        "label": "Rail Production & Dispatch",
+        "routes": [
+            ("POST", "/api/rail-report/grid", False),
+        ],
+    },
+    "market_intel": {
+        "label": "Market Intelligence",
+        "routes": [
+            ("POST", "/api/market-intel/grid", False),
+        ],
+    },
+    "board_note": {
+        "label": "Board Note Text",
+        "routes": [
+            # an empty text clears a row; counted as an edit, like Secretary Review's reset
+            ("POST", "/api/board-note/manual-text", False),
         ],
     },
 }

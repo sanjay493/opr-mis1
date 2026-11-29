@@ -907,8 +907,33 @@ _GATED_ROUTES = [
 ]
 
 
+# Deny by default: every other non-GET /api route also needs editor/admin
+# (without a module restriction), except these. A POST listed here must only
+# read — it is as public as the GET report pages. /api/auth/* must work while
+# logged out; /api/admin/* gates itself (admin only) and logs its own actions.
+_PUBLIC_WRITE_PREFIXES = ("/api/auth/", "/api/admin/")
+_PUBLIC_WRITE_PATHS = frozenset({
+    "/api/log-visit",
+    "/api/generate-pdf", "/api/generate-pdf/start",
+    "/api/bd-cr-log/excel", "/api/bd-cr-log/pdf",
+    "/api/bf-benchmark/compare", "/api/bf-benchmark/excel", "/api/bf-benchmark/pdf",
+    "/api/cmd-monthly-report/docx", "/api/steel-bulletin/docx", "/api/secretary-review/pptx",
+    "/api/production-query", "/api/production-query/excel", "/api/production-query/pdf",
+    "/api/techno-bf-furnace/report", "/api/techno-bf-furnace/excel", "/api/techno-bf-furnace/pdf",
+    "/api/techno-custom-period", "/api/techno-custom-period/excel", "/api/techno-custom-period/pdf",
+    "/api/techno-custom-standard/excel", "/api/techno-custom-standard/pdf",
+    "/api/techno-table-export/excel", "/api/techno-table-export/pdf",
+})
+
+
+def _is_default_gated(method: str, path: str) -> bool:
+    return (method not in ("GET", "HEAD", "OPTIONS") and path.startswith("/api/")
+            and path not in _PUBLIC_WRITE_PATHS and not path.startswith(_PUBLIC_WRITE_PREFIXES))
+
+
 def _is_gated(method: str, path: str) -> bool:
-    return any(method == m and rx.match(path) for m, rx, _, _ in _GATED_ROUTES)
+    return (any(method == m and rx.match(path) for m, rx, _, _ in _GATED_ROUTES)
+            or _is_default_gated(method, path))
 
 
 def _match_gated(method: str, path: str):
@@ -943,9 +968,11 @@ class EditorAdminGateMiddleware(BaseHTTPMiddleware):
             )
 
         if user["role"] == "editor":
-            module_key, is_delete = _match_gated(method, path)
+            # Routes outside PAGE_MODULES (default-gated) have no module to restrict.
+            module_key, is_delete = _match_gated(method, path) or (
+                None, method == "DELETE" or path.endswith("/delete"))
             allowed_pages = user.get("allowed_pages")
-            if allowed_pages:
+            if allowed_pages and module_key:
                 allowed = json.loads(allowed_pages)
                 if module_key not in allowed:
                     return JSONResponse({"detail": "You don't have access to this page."}, status_code=403)

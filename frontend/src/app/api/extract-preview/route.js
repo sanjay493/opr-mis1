@@ -12,7 +12,8 @@ export async function POST(request) {
 
     const upstream = await fetch('http://127.0.0.1:8082/api/extract-preview', {
       method: 'POST',
-      headers: { 'Content-Type': contentType },
+      // Cookie: the backend requires an editor/admin session for this route.
+      headers: { 'Content-Type': contentType, Cookie: request.headers.get('cookie') || '' },
       body,
       signal: controller.signal,
     });
