@@ -14,7 +14,7 @@ Layout of "FOR GM" (confirmed on "BF_V.PARAMETERS ( 2026-27)NEW WITH CDI-1
     APR.'26 ...
     MAY ...
     ... (12 month rows, in fixed Apr-Mar fiscal-year order)
-    Yearly  <full current-FY total, NOT a stop-at-month cumulative>
+    Yearly  <April -> latest reported month (the till-month)>
 
 This is a ROW-major month layout (each row is one month; each column is one
 furnace) — the opposite of the "Maj Production Summ"/"Technopara" sheets
@@ -43,11 +43,9 @@ columns). Nothing here is addressed by a hardcoded row or column number:
     instead of "MONTH"/"APR.'26" like every other block, i.e. even the
     year suffix and capitalization drift within the SAME file.
 
-No "till_month" (YTD) figure is produced: the sheet's only full-FY
-aggregate is the "Yearly" row, which sums Apr-Mar regardless of how much
-of the year has actually been reported (unreported months contribute 0),
-so before FY-end it is NOT the same thing as "cumulative Apr-through-
-report-month" and would be actively misleading if stored as one.
+"till_month" (YTD) is each block's "Yearly" row (April -> latest month)
+when the report month is the file's latest; for an earlier month of the
+same file it is computed from the April..report-month rows (see extract()).
 """
 
 import re
@@ -105,6 +103,48 @@ _BF_PARAMS: List[Tuple[str, List[str], str]] = [
     ("Fe Input",                         ["FE INPUT"],                                "Kg/THM"),
     ("Theoretical Hot Metal Production", ["THEO.HOT METAL PRODUCTION", "THEO HOT METAL PRODUCTION"], "T"),
 ]
+
+# Sheet param name -> techno_data key under plant BSP (the keys page_techno.py,
+# bf_benchmark_registry.py and page_bf_large_annexure.py read). Sheet params
+# not listed have no report key and are not saved: Avg Daily Rate (derived
+# from production), Scrap, Sinter/Iron Ore/Mn/Lime Stone/Quartzite rates, CCS,
+# Flux, Flue Dust, Tuyeres, Fe Input, Theo. HM.
+_TECHNO_KEY = {
+    "Hot Metal Production":  "production",
+    "Hot Blast Temperature": "hot_blast_temp",
+    "Productivity (W/V)":    "bf_productivity",
+    "Coke Rate":             "coke_rate",
+    "CDI Rate":              "cdi",
+    "Fuel Rate":             "fuel_rate",
+    "Nut Coke Rate":         "nut_coke_rate",
+    "Sinter in Burden":      "sinter_in_burden",
+    "Pellet in Burden":      "pellet_in_burden",
+    "Slag Rate":             "slag_rate",
+    "O2 Enrichment":         "o2_enrichment",
+    "Slag Basicity":         "slag_b2",
+    "MgO in BF Slag":        "slag_mgo",
+    "Al2O3 in BF Slag":      "slag_al2o3",
+    "Silicon in Hot Metal":  "silicon_in_hm",
+    "Sulphur in Hot Metal":  "sulphur_in_hm",
+    "L/D Slag":              "ld_slag_cons",
+    "Furnace Utilization":   "utilisation",
+    "Furnace Availability":  "furnace_availability",
+    "Tap Duration":          "tapping_duration",
+}
+
+# Sheet value -> stored value. Tap Duration is % of the day on the sheet; the
+# report's tapping_duration is decimal hours per day (% x 24 / 100).
+_SCALE = {"Tap Duration": 24 / 100}
+
+# "Six Year V.P." sheet: plant-level raw-material analyses, one value per
+# month (block title, techno key). Stored against BF-8 and BF_Shop, the units
+# BSP's other techno sources already carry these keys on.
+_SIX_YEAR_BLOCKS = [
+    ("SINTER ANALYSIS",   "tfe_in_sinter"),
+    ("IRON ORE ANALYSIS", "lump_ore_fe"),
+    ("PELLET ANALYSIS",   "pellet_fe"),
+]
+_SIX_YEAR_UNITS = ("BF-8", "BF_Shop")
 
 _FURNACE_COL_RE = re.compile(r"BF\s*#?\s*-?\s*0*(\d+)")
 _BAD = {"#DIV/0!", "#VALUE!", "-", "--", "N/A", None, ""}
@@ -213,12 +253,60 @@ def _find_month_row(ws, header_row: int, month_num: int, window: int = 20) -> Op
     year), since that drifts too (e.g. "APR.'26" vs a stray "APR.'24" seen
     on the sheet's last block)."""
     abbr = _MONTH_NUM_TO_ABBR3[month_num]
+    found = None
     for r in range(header_row + 1, header_row + window + 1):
         if r > ws.max_row:
             break
-        if _cell_text(ws, r, 1).startswith(abbr):
-            return r
-    return None
+        text = _cell_text(ws, r, 1)
+        if text.startswith("YEARLY"):
+            break
+        # Last match wins: the CDI block's prior-FY total row is mislabelled
+        # "APR.'26" (should read "2025 - 26") right above the real April row.
+        if text.startswith(abbr):
+            found = r
+    return found
+
+
+def _six_year_fe(ws, title: str, fy_label: str, fy_months) -> Tuple[Dict[str, float], Optional[float]]:
+    """({YYYY-MM: Fe}, Yearly Fe) for one "Six Year V.P." analysis block.
+
+    The block title sits above its own MONTH column (blocks share rows, e.g.
+    IRON ORE in col A and PELLET in col I), so the MONTH column used is the
+    nearest one at or left of the title. Month rows are those after the
+    current FY's label row ("2026-27"), up to "Yearly"; earlier rows are
+    prior-year history (and the pellet block also lists older months)."""
+    for tr in range(1, ws.max_row + 1):
+        tcol = next((c for c in range(1, 21) if title in _cell_text(ws, tr, c)), None)
+        if tcol is not None:
+            break
+    else:
+        return {}, None
+    for hr in range(tr + 1, min(tr + 7, ws.max_row + 1)):
+        mcols = [c for c in range(1, tcol + 1) if _cell_text(ws, hr, c) == "MONTH"]
+        if mcols:
+            break
+    else:
+        return {}, None
+    mcol = mcols[-1]
+    fe_col = next((c for c in range(mcol + 1, mcol + 8) if _cell_text(ws, hr, c) == "FE"), None)
+    if fe_col is None:
+        return {}, None
+    fy_row = next((r for r in range(hr + 1, min(hr + 40, ws.max_row + 1))
+                   if _cell_text(ws, r, mcol).replace(" ", "") == fy_label), None)
+    if fy_row is None:
+        return {}, None
+    by_abbr = {_MONTH_NUM_TO_ABBR3[m]: ym for m, ym in fy_months}
+    vals, yearly = {}, None
+    for r in range(fy_row + 1, min(fy_row + 15, ws.max_row + 1)):
+        text = _cell_text(ws, r, mcol)
+        v = _clean(ws.cell(r, fe_col).value)
+        if text.startswith("YEARLY"):
+            yearly = v
+            break
+        ym = by_abbr.get(text[:3])
+        if ym and v is not None:
+            vals[ym] = v
+    return vals, yearly
 
 
 def _find_sheet(wb):
@@ -265,6 +353,7 @@ class BspBfTechnoExtractor:
         if not report_month:
             raise ValueError("report_month ('YYYY-MM') is required for the BSP BF techno extractor.")
         self.report_month = report_month
+        self.warnings: List[str] = []
 
     @staticmethod
     def _assert_month_reported(ws, param_rows: Dict[str, Optional[int]], month_num: int) -> None:
@@ -326,54 +415,127 @@ class BspBfTechnoExtractor:
         param_rows = _resolve_param_rows(ws)
         self._assert_month_reported(ws, param_rows, month_num)
 
-        units: Dict[str, Dict[str, Optional[float]]] = {}
+        # FY months April -> report month, as (month_num, "YYYY-MM").
+        fy_months = [(m, f"{fy_start if m >= 4 else fy_start + 1}-{m:02d}")
+                     for m in (4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3)]
+        fy_months = fy_months[:[m for m, _ in fy_months].index(month_num) + 1]
+
+        # series[unit][key][YYYY-MM] = value, one entry per FY month row read
+        series: Dict[str, Dict[str, Dict[str, float]]] = {}
+        # yearly[unit][key] = the block's own "Yearly" (Apr -> latest month) row
+        yearly: Dict[str, Dict[str, float]] = {}
+        latest = month_num == 3  # is the report month the file's latest reported month?
 
         for param_name, _patterns, _unit in _BF_PARAMS:
+            key = _TECHNO_KEY.get(param_name)
+            if key is None:
+                continue
             title_row = param_rows.get(param_name)
             if title_row is None:
                 continue
             header_row = _find_header_row(ws, title_row)
             if header_row is None:
                 continue
-            month_row = _find_month_row(ws, header_row, month_num)
-            if month_row is None:
-                continue
             furnace_cols = _resolve_furnace_columns(ws, header_row)
             if not furnace_cols:
                 continue
 
-            raw_by_unit = {}
-            for col, unit_name in furnace_cols.items():
-                raw_by_unit[unit_name] = _clean(ws.cell(month_row, col).value)
+            for m_num, ym in fy_months:
+                month_row = _find_month_row(ws, header_row, m_num)
+                if month_row is None:
+                    continue
+                raw_by_unit = {u: _clean(ws.cell(month_row, c).value)
+                               for c, u in furnace_cols.items()}
+                if param_name in _SCALE:
+                    raw_by_unit = {u: (v * _SCALE[param_name] if v is not None else None)
+                                   for u, v in raw_by_unit.items()}
 
-            # A "SHOP" total sometimes carries a formula-artifact 0 for a
-            # not-yet-reported month even when every individual furnace
-            # column is genuinely blank (confirmed: rows for unreported
-            # months show 0.0 in the SHOP column with every furnace column
-            # blank) — treated as "not reported" (None) rather than a
-            # misleadingly precise 0, same spirit as this codebase's other
-            # "don't report a formula artifact as real data" guards (see
-            # page_special_steel_donut.py's clamped-at-0 comments).
-            furnace_vals = [v for k, v in raw_by_unit.items() if k != "BF_Shop"]
-            if "BF_Shop" in raw_by_unit and all(v is None for v in furnace_vals) and furnace_vals:
-                raw_by_unit["BF_Shop"] = None
+                # A "SHOP" total sometimes carries a formula-artifact 0 for a
+                # not-yet-reported month even when every furnace column is
+                # blank — treated as "not reported" (None), not a real 0.
+                furnace_vals = [v for k, v in raw_by_unit.items() if k != "BF_Shop"]
+                if "BF_Shop" in raw_by_unit and furnace_vals and all(v is None for v in furnace_vals):
+                    raw_by_unit["BF_Shop"] = None
 
-            for unit_name, val in raw_by_unit.items():
-                bucket = units.setdefault(unit_name, {})
-                bucket[param_name] = val
+                for unit_name, val in raw_by_unit.items():
+                    if val is not None:
+                        series.setdefault(unit_name, {}).setdefault(key, {})[ym] = val
 
+            yr = next((r for r in range(header_row + 1, min(header_row + 22, ws.max_row + 1))
+                       if _cell_text(ws, r, 1).startswith("YEARLY")), None)
+            if yr is not None:
+                for c, u in furnace_cols.items():
+                    v = _clean(ws.cell(yr, c).value)
+                    if v is not None:
+                        yearly.setdefault(u, {})[key] = v * _SCALE.get(param_name, 1)
+
+            if key == "production" and not latest:
+                # latest if the next month's Shop HM is blank/0 (not yet reported)
+                nxt = _find_month_row(ws, header_row, month_num % 12 + 1)
+                shop_col = next((c for c, u in furnace_cols.items() if u == "BF_Shop"), None)
+                latest = nxt is None or shop_col is None or not _clean(ws.cell(nxt, shop_col).value)
+
+        six = next((wb[n] for n in wb.sheetnames
+                    if " ".join(n.upper().split()) == "SIX YEAR V.P."), None)
+        if six is not None:
+            fy_label = f"{fy_start}-{str(fy_start + 1)[2:]}"
+            for title, key in _SIX_YEAR_BLOCKS:
+                vals, yv = _six_year_fe(six, title, fy_label, fy_months)
+                for u in _SIX_YEAR_UNITS:
+                    if u not in series:
+                        continue  # furnace not in this month's data
+                    if vals:
+                        series[u][key] = dict(vals)
+                    if yv is not None:
+                        yearly.setdefault(u, {})[key] = yv
+        else:
+            self.warnings.append("Sheet 'Six Year V.P.' not found — Sinter / Lump Ore / Pellet Fe not extracted.")
+
+        # Till-month: the sheet's own "Yearly" row when the report month is the
+        # file's latest (that row is April -> latest month). For an earlier
+        # month of the same file, computed from its April..report-month rows
+        # with the app's YTD rules (techno_cumulative): rates weighted by the
+        # unit's monthly HM, production summed, the rest a simple average.
+        from techno_cumulative import get_rule, aggregate_values  # backend root
+
+        report_ym = fy_months[-1][1]
+        abbr = _MONTH_NUM_TO_ABBR3[month_num]
+        for param_name, key in _TECHNO_KEY.items():
+            if not any(report_ym in by_key.get(key, {}) for by_key in series.values()):
+                till_note = ("till-month taken from the sheet's Yearly (cumulative) row, "
+                             "which then covers only the months filled in"
+                             if latest else "no till-month either")
+                self.warnings.append(
+                    f"{param_name}: blank for {abbr} in this file (all furnaces) — month value "
+                    f"not extracted (existing DB value, if any, is kept); {till_note}.")
+        months = [ym for _, ym in fy_months]
         records = []
-        for unit_name, params in units.items():
-            if not any(v is not None for v in params.values()):
-                continue
+        for unit_name, by_key in series.items():
+            hm = by_key.get("production", {})
+            month_vals = {k: v[report_ym] for k, v in by_key.items() if report_ym in v}
+            till_vals = {}
+            for k, vals in by_key.items():
+                # Report month = the file's latest: the block's own "Yearly" row
+                # IS the plant's till-month (e.g. O2 row 244 = total O2 / total
+                # blast, not HM-weighted) — take it as is.
+                if latest and k in yearly.get(unit_name, {}):
+                    till_vals[k] = yearly[unit_name][k]
+                    continue
+                if report_ym not in vals:
+                    continue  # earlier month, blank: no partial till-month
+                method, basis = get_rule(k)
+                res = aggregate_values(vals, hm, method, months,
+                                       weight_desc=f"{unit_name} HM production",
+                                       weight_basis=basis is not None)["result"]
+                if res is not None:
+                    till_vals[k] = res
+            if not month_vals or (month_vals.get("production") == 0 and not till_vals.get("production")):
+                continue  # furnace not run this FY (BF-5 shut): only 0s / artifacts
             records.append({
                 "report_month": self.report_month,
-                "plant": "BSP_BF",
+                "plant": "BSP",
                 "unit": unit_name,
-                "techno_json": {"month": params, "till_month": {}},
+                "techno_json": {"month": month_vals, "till_month": till_vals},
             })
 
         return records
-
-
-_PARAM_UNITS = {name: unit for name, _patterns, unit in _BF_PARAMS}

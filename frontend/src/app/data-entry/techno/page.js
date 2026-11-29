@@ -1029,6 +1029,16 @@ function TechnoDataPanel({ plant, reportMonth, apiBase }) {
             onSuccess={loadData}
           />
           <ExtractRow
+            label="BF V.PARAMETERS Excel (.xls, sheet FOR GM — BF-4…BF-8, Shop)"
+            previewEndpoint="/api/bsp-bf-techno/preview"
+            insertEndpoint="/api/bsp-bf-techno/insert"
+            plant="BSP"
+            reportMonth={reportMonth}
+            apiBase={apiBase}
+            onSuccess={loadData}
+            accept=".xls,.xlsx"
+          />
+          <ExtractRow
             label="Month-End Excel — MIS-2 or PPC MIS (tentative)"
             previewEndpoint="/api/mcr-techno/preview"
             insertEndpoint="/api/mcr-techno/insert"
