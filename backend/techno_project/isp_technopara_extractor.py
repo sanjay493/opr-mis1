@@ -1,4 +1,6 @@
+import ast
 import json
+import operator
 import re
 from datetime import datetime, time
 from pathlib import Path
@@ -15,6 +17,29 @@ _MONTH_ABBR_TO_NUM = {
     'Jul': 7, 'Aug': 8, 'Sep': 9, 'Oct': 10, 'Nov': 11, 'Dec': 12
 }
 _NEXT_YEAR_MONTHS = {'Jan', 'Feb', 'Mar'}
+
+_BIN_OPS = {ast.Add: operator.add, ast.Sub: operator.sub,
+            ast.Mult: operator.mul, ast.Div: operator.truediv}
+_UNARY_OPS = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+
+
+def _eval_row_expression(expression: str, row_value, days: float) -> float:
+    """Arithmetic over a map expression like '(5+6)/days' without eval():
+    each integer is a sheet row number resolved by row_value(row), `days` is
+    the month's day count, and only + - * / and parentheses are allowed."""
+    def ev(node):
+        if isinstance(node, ast.Expression):
+            return ev(node.body)
+        if isinstance(node, ast.BinOp) and type(node.op) in _BIN_OPS:
+            return _BIN_OPS[type(node.op)](ev(node.left), ev(node.right))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPS:
+            return _UNARY_OPS[type(node.op)](ev(node.operand))
+        if isinstance(node, ast.Constant) and type(node.value) is int:
+            return row_value(node.value)
+        if isinstance(node, ast.Name) and node.id == "days":
+            return days
+        raise ValueError(f"unsupported element in expression: {ast.dump(node)}")
+    return ev(ast.parse(expression, mode="eval"))
 
 # dry_coal_charge_oven's denominator ("Num of Ovens Pushed (COB#10/11)", the
 # MONTHLY TOTAL oven-push count) is simply absent as its own row in some
@@ -372,23 +397,18 @@ class IspTechnoExtractor:
             days_val = ws.cell(2, month_col + 1).value
             days = float(days_val) if days_val and isinstance(days_val, (int, float)) else 30
 
-            # Replace 'days' with actual value
-            expr = expression.replace("days", str(days))
-
-            # Parse row references (numbers)
-            import re
-            def get_row_value(match):
-                row_num = int(match.group(1))
+            def row_value(row_num):
                 if value_lookup:
                     val = value_lookup(row_num, month_col, days)
                 else:
                     val = self._get_cell_value(ws, row_num, month_col)
-                return str(val) if val is not None else "0"
+                if val is None:
+                    return 0.0
+                if not isinstance(val, (int, float)):  # e.g. a time string: no value, as before
+                    raise ValueError(f"row {row_num} is not a number: {val!r}")
+                return float(val)
 
-            expr = re.sub(r'(\d+)(?![\d\.])', get_row_value, expr)
-
-            # Safely evaluate the expression
-            result = eval(expr)
+            result = _eval_row_expression(expression, row_value, days)
             return float(result) if result else None
 
         except Exception as e:
