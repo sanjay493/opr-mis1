@@ -163,7 +163,7 @@ WRITE_FUNCTIONS = {
              "save_rake_detention_master_row", "save_rake_detention_monthly", "save_rake_detention_summary",
              "save_rail_loading", "save_iron_ore_rakes", "upsert_iron_ore_rakes", "save_rake_despatch_manual"),
     "special_steel": ("clear_special_steel_orders", "delete_club", "delete_grade_club",
-                      "delete_ss_ipt_requirement", "save_special_steel_entry", "save_ss_ipt_requirement",
+                      "delete_ss_ipt_requirement", "save_special_steel_entry", "save_ss_ipt_requirement", "save_ss_ipt_actuals",
                       "save_ss_phys_meta", "save_ss_phys_perf", "upsert_abp", "upsert_grade_club"),
     "stock": ("save_stock_entry", "upsert_sales", "upsert_stock_snapshot"),
     "techno": ("insert_ignore_param_type", "insert_ignore_plant_unit", "merge_upsert",

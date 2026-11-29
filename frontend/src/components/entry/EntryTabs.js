@@ -30,6 +30,7 @@ const FORMS = {
   'special-steel-grade-clubs': dynamic(() => import('./special-steel-grade-clubs/Form'), { loading }),
   'special-steel-physical': dynamic(() => import('./special-steel-physical/Form'), { loading }),
   'special-steel-ipt': dynamic(() => import('./special-steel-ipt/Form'), { loading }),
+  'special-steel-ipt-actual': dynamic(() => import('./special-steel-ipt-actual/Form'), { loading }),
   'key-highlights': dynamic(() => import('./key-highlights/Form'), { loading }),
   'steel-sales-highlights': dynamic(() => import('./steel-sales-highlights/Form'), { loading }),
   'market-intel': dynamic(() => import('./market-intel/Form'), { loading }),

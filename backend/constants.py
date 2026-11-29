@@ -62,6 +62,7 @@ PAGE_MODULES = {
             ("POST", "/api/special-steel-abp", False),
             ("POST", "/api/special-steel/grade-clubs", False),
             ("DELETE", "/api/special-steel/grade-clubs", True),
+            ("POST", "/api/special-steel-ipt-actual/bulk", False),
         ],
     },
     "ipt": {

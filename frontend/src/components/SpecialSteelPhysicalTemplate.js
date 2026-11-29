@@ -32,11 +32,16 @@ const abpHeadBg = { background: '#ffe3a3' };
 const ytdBg = { background: '#e7f3ea' };
 const ytdHeadBg = { background: '#c8e6cf' };
 
+// Mirrors colors_config.json perf_app_* (Plan) / perf_act_* (Cum.).
+const IPT_PLAN_HL = { background: '#FFF2CC', color: '#7F6000', fontWeight: 700 };
+const IPT_CUM_HL = { background: '#C6EFCE', color: '#006100' };
+
 export default function SpecialSteelPhysicalTemplate({ data }) {
   const {
     title = '', unit = 'Tonnes', prev_fy: prevFy = '', cur_fy: curFy = '',
     ytd_label: ytdLabel = '', history_fys: historyFys = [],
     sections = [], notes = [], ipt_title: iptTitle = '', ipt_rows: iptRows = [],
+    ipt_month_labels: iptMonths = [], ipt_cum_label: iptCum = '',
   } = data || {};
 
   return (
@@ -106,11 +111,12 @@ export default function SpecialSteelPhysicalTemplate({ data }) {
       {iptRows.length > 0 && (
         <div style={{ marginTop: '6pt' }}>
           <div style={{ fontWeight: 700, fontSize: '8.5pt', marginBottom: '3pt' }}>{iptTitle}</div>
-          <table style={{ borderCollapse: 'collapse', fontSize: '7.5pt' }}>
+          <table style={{ borderCollapse: 'collapse', fontSize: '7.5pt', width: '100%' }}>
             <thead>
               <tr>
-                {['Item (‘000 T)', 'From', 'To', 'Plan'].map((h) => (
-                  <th key={h} style={{ ...th, padding: '2pt 10pt' }}>{h}</th>
+                {['Item (‘000 T)', 'From', 'To', 'Plan', ...iptMonths, iptCum].map((h, i, all) => (
+                  <th key={h} style={{ ...th, padding: '2pt 4pt',
+                    ...(h === 'Plan' ? IPT_PLAN_HL : i === all.length - 1 ? IPT_CUM_HL : {}) }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -122,7 +128,9 @@ export default function SpecialSteelPhysicalTemplate({ data }) {
                   )}
                   <td style={{ ...cell, padding: '2pt 10pt' }}>{r.from}</td>
                   <td style={{ ...cell, padding: '2pt 10pt' }}>{r.to}</td>
-                  <td style={{ ...num, padding: '2pt 10pt' }}>{r.plan}</td>
+                  <td style={{ ...num, padding: '2pt 10pt', ...IPT_PLAN_HL }}>{r.plan}</td>
+                  {(r.months || []).map((v, j) => <td key={j} style={{ ...num, padding: '2pt 4pt' }}>{v}</td>)}
+                  <td style={{ ...num, padding: '2pt 4pt', fontWeight: 700, ...IPT_CUM_HL }}>{r.cum}</td>
                 </tr>
               ))}
             </tbody>

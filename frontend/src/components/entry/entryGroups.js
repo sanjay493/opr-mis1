@@ -50,6 +50,7 @@ export const ENTRY_GROUPS = [
       { id: 'special-steel-grade-clubs', label: 'Grade Clubbing', description: 'Combine near-duplicate quality grades into one report row.' },
       { id: 'special-steel-physical', label: 'Physical Performance', description: 'Multi-year history grid for ASP / SSP / VISP.' },
       { id: 'special-steel-ipt', label: 'IPT Requirement', description: 'Annual inter-plant-transfer requirement list for the Special Steel Plants.' },
+      { id: 'special-steel-ipt-actual', label: 'IPT Actuals', description: 'Monthly IPT actuals against the requirement list, auto-filled from IPT Status.' },
     ],
   },
   {

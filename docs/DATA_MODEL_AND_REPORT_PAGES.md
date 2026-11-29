@@ -242,6 +242,7 @@ auto-summed. Units include `BF_Shop`, `BF-1..BF-8`, `SMS`, `COB`, `Sinter`, mill
 | `special_steel_grade_club` | `(plant_code, product, quality_grade)` → `club_label` | `page_special_steel.py` |
 | `special_steel_phys_perf`, `special_steel_phys_meta` | history by `(fy, plant_code, series, metric)`; capacity / best-year metadata by `(plant_code, series)` | `page_special_steel_physical.py` |
 | `special_steel_ipt_requirement` | `(fy, item, from_plant_code, to_plant_code)` → plan | `page_special_steel_physical.py` |
+| `special_steel_ipt_actual` | `(report_month, item, from_plant_code, to_plant_code)` → actual_kt (manual; overrides the `ipt_monthly` figure) | `page_special_steel_physical.py` |
 
 The physical-performance notes are `report_text` rows with scope `ss_phys_note`.
 
@@ -578,6 +579,7 @@ export default function XPage() {
 | `special-steel-abp` | Special-steel ABP, 12 months per plant at once | `/api/special-steel-abp` | `special_steel_abp` |
 | `special-steel-grade-clubs` | Combine near-duplicate quality grades into one report row | `/api/special-steel/grade-clubs`, `/api/special-steel/{grades,products}` | `special_steel_grade_club` |
 | `special-steel-ipt` | Special-steel IPT requirement per FY (item/from/to/plan), bulk + delete | `/api/special-steel-ipt-requirement`, `.../bulk`, `.../delete`, `.../fys` | `special_steel_ipt_requirement` |
+| `special-steel-ipt-actual` | Monthly IPT actuals per requirement row, auto-filled from `ipt_monthly` (same route, matching item); editor login | `/api/special-steel-ipt-actual`, `.../bulk` | `special_steel_ipt_actual` |
 | `special-steel-physical` | ASP/SSP/VISP physical-performance grid (history, capacity, best, ABP, notes) | `/api/special-steel-physical/grid` | `special_steel_phys_perf` / `_meta`, `report_text` |
 | `cost-trend` | Cost of Production — HM/CS/SS/COKE/SINTER × Variable/Fixed × plant; Annual + Monthly(+till-month) tabs | `/api/cost-trend/annual`, `/api/cost-trend/monthly` | `cost_trend_annual`, `cost_trend_monthly` |
 | `cost-trend-extract` | Extract cost trend from an "ELHM CS SS" workbook (preview + confirm) | `/api/cost-trend-extract/{preview,confirm}` | `cost_trend_monthly` |

@@ -6846,6 +6846,29 @@ async def api_ss_ipt_req_bulk(payload: dict):
     return {"status": "ok", "saved": saved, "skipped": len(entries) - saved}
 
 
+@app.get("/api/special-steel-ipt-actual")
+def api_ss_ipt_actual_get(fy: str = Query(...)):
+    """IPT requirement rows with monthly actuals: auto (ipt_monthly),
+    manual (special_steel_ipt_actual) and the value the report prints."""
+    return page_special_steel_physical.ipt_actual_grid(fy)
+
+
+@app.post("/api/special-steel-ipt-actual/bulk")
+async def api_ss_ipt_actual_bulk(payload: dict):
+    """entries: [{item, from_plant, to_plant, report_month, actual_kt}];
+    actual_kt null clears the manual entry (back to the ipt_monthly figure)."""
+    out = []
+    for e in payload.get("entries", []):
+        _check_ipt_plants(e.get("from_plant", ""), e.get("to_plant", ""))
+        v = e.get("actual_kt")
+        try:
+            v = None if v in (None, "") else float(v)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail=f"Bad number: {v!r}")
+        out.append({**e, "actual_kt": v})
+    return {"status": "ok", "saved": rss.save_ss_ipt_actuals(out)}
+
+
 @app.post("/api/special-steel-ipt-requirement/delete")
 async def api_ss_ipt_req_delete(payload: dict):
     fy = payload.get("fy", "")

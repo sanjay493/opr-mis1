@@ -41,6 +41,8 @@ import dbengine
 import month_utils
 import hardcoded_loader
 from repo import production as rp
+from repo import ipt as ript
+import re
 
 HISTORY_START_FY_YEAR = 2016  # first history column (16-17); 14-15/15-16 dropped — overflowed the PDF table
 
@@ -138,6 +140,54 @@ def _prod_fy_sums(cur, table: str, from_fy_start: int) -> dict:
         e[0] += val
         e[1].add(rm)
     return {k: (v[0], len(v[1])) for k, v in agg.items()}
+
+
+def _ipt_tokens(item: str) -> frozenset:
+    """'CC Blooms' -> {'cc', 'bloom'}: lower-case words, plural 's' dropped."""
+    return frozenset(w[:-1] if len(w) > 3 and w.endswith("s") else w
+                     for w in re.findall(r"[a-z0-9]+", (item or "").lower()))
+
+
+def _ipt_same_item(a: str, b: str) -> bool:
+    """Requirement item vs ipt_monthly item on the same route: one word set
+    holds the other ('CC Bloom' ~ 'CC Blooms', 'Spade / Jackal / SAILRATH/2PI
+    Slabs' ~ 'Spade/ 2Pi / Jackal Slabs')."""
+    ta, tb = _ipt_tokens(a), _ipt_tokens(b)
+    return bool(ta and tb) and (ta <= tb or tb <= ta)
+
+
+def ipt_actual_grid(fy: str) -> dict:
+    """The FY's IPT requirement rows with monthly actuals ('000 T).
+    Per row and month: `auto` = ipt_monthly actual (T) of matching items on
+    the same route, / 1000; `manual` = special_steel_ipt_actual entry;
+    `value` = manual if entered, else auto. Feeds the PDF table and the
+    /data-entry special-steel-ipt-actual form."""
+    months = _fy_months(_fy_start_year(fy))
+    req = rss.get_ss_ipt_requirement(fy)
+    manual = rss.get_ss_ipt_actuals(months)
+    conn = dbengine.connect()
+    try:
+        ipt = ript.plan_actual_rows(conn.cursor(), months)
+    finally:
+        conn.close()
+    rows = []
+    for r in req:
+        key = (r["item"], r["from_plant"], r["to_plant"])
+        auto = {}
+        for item, frm, to, m, _plan, act in ipt:
+            if act is not None and (frm, to) == key[1:] and _ipt_same_item(r["item"], item):
+                auto[m] = auto.get(m, 0.0) + act / 1000.0
+        cells = {}
+        for m in months:
+            man = manual.get(key + (m,))
+            a = auto.get(m)
+            cells[m] = {"auto": a, "manual": man, "value": man if man is not None else a}
+        rows.append({**r, "months": cells})
+    return {"fy": fy, "months": months, "rows": rows}
+
+
+def _kt(v):
+    return "" if v is None else f"{v:,.1f}"
 
 
 def _ipt_item_rowspans(rows):
@@ -286,11 +336,19 @@ def generate_special_steel_physical(report_month: str) -> dict:
 
     notes = [t for _so, t in rtx.get_ss_phys_notes(cur_fy)]
 
-    ipt_rows = [
-        {"item": r["item"], "from": r["from_plant"], "to": r["to_plant"],
-         "plan": ("" if r["plan_kt"] is None else f"{r['plan_kt']:g}")}
-        for r in rss.get_ss_ipt_requirement(cur_fy)
-    ]
+    # Monthly actual columns Apr..Mar (blank after the report month) + cumulative Apr..report month.
+    grid = ipt_actual_grid(cur_fy)
+    ipt_months = [m for m in grid["months"] if m <= report_month]
+    ipt_rows = []
+    for r in grid["rows"]:
+        vals = [r["months"][m]["value"] for m in ipt_months]
+        known = [v for v in vals if v is not None]
+        ipt_rows.append({
+            "item": r["item"], "from": r["from_plant"], "to": r["to_plant"],
+            "plan": ("" if r["plan_kt"] is None else f"{r['plan_kt']:g}"),
+            "months": [_kt(r["months"][m]["value"]) if m <= report_month else "" for m in grid["months"]],
+            "cum": _kt(sum(known)) if known else "",
+        })
     _ipt_item_rowspans(ipt_rows)
 
     return {
@@ -305,4 +363,6 @@ def generate_special_steel_physical(report_month: str) -> dict:
         "notes": notes,
         "ipt_title": f"Special Steel Plants IPT requirement {cur_fy}",
         "ipt_rows": ipt_rows,
+        "ipt_month_labels": [f"{_MON[int(m[5:7])]}'{m[2:4]}" for m in grid["months"]],
+        "ipt_cum_label": f"Cum. {ytd_label}",
     }

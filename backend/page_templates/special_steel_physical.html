@@ -20,10 +20,14 @@
     .ssp-phys-notes li { margin-bottom: 2pt; }
     .ssp-ipt-wrap { margin-top: 6pt; }
     .ssp-ipt-title { font-weight: 700; font-size: 10pt; margin-bottom: 4pt; }
-    .ssp-ipt-table { border-collapse: collapse; font-size: 9pt; }
+    .ssp-ipt-table { border-collapse: collapse; font-size: 8pt; width: 100%; }
     .ssp-ipt-table th, .ssp-ipt-table td {
-        border: 0.5pt solid {{ colors.border|default('#b0b0b0') }}; padding: 4pt 11pt;
+        border: 0.5pt solid {{ colors.border|default('#b0b0b0') }}; padding: 3pt 4pt;
     }
+    .ssp-ipt-table .ssp-ipt-item { white-space: nowrap; }
+    .ssp-ipt-table .ssp-ipt-cum { font-weight: 700; }
+    .ssp-ipt-table .ssp-ipt-hl-plan { background: {{ colors.perf_app_bg }}; color: {{ colors.perf_app_text }}; font-weight: 700; }
+    .ssp-ipt-table .ssp-ipt-hl-cum { background: {{ colors.perf_act_bg }}; color: {{ colors.perf_act_text }}; }
     .ssp-ipt-table th { background: {{ colors.header_bg|default('#e8eef7') }}; font-weight: 700; }
     .ssp-ipt-table .ssp-ipt-plan { text-align: right; font-variant-numeric: tabular-nums; }
 </style>
@@ -92,15 +96,19 @@
     <div class="ssp-ipt-title">{{ page.ipt_title }}</div>
     <table class="ssp-ipt-table">
         <thead>
-            <tr><th>Item (&lsquo;000 T)</th><th>From</th><th>To</th><th>Plan</th></tr>
+            <tr><th>Item (&lsquo;000 T)</th><th>From</th><th>To</th><th class="ssp-ipt-hl-plan">Plan</th>
+                {% for l in page.ipt_month_labels %}<th class="ssp-ytd">{{ l }}</th>{% endfor %}
+                <th class="ssp-sep ssp-ipt-hl-cum">{{ page.ipt_cum_label }}</th></tr>
         </thead>
         <tbody>
             {% for r in page.ipt_rows %}
             <tr>
-                {% if r.item_rowspan %}<td rowspan="{{ r.item_rowspan }}">{{ r.item }}</td>{% endif %}
+                {% if r.item_rowspan %}<td class="ssp-ipt-item" rowspan="{{ r.item_rowspan }}">{{ r.item }}</td>{% endif %}
                 <td>{{ r.from }}</td>
                 <td>{{ r.to }}</td>
-                <td class="ssp-ipt-plan">{{ r.plan }}</td>
+                <td class="ssp-ipt-plan ssp-ipt-hl-plan">{{ r.plan }}</td>
+                {% for v in r.months %}<td class="ssp-ipt-plan">{{ v }}</td>{% endfor %}
+                <td class="ssp-ipt-plan ssp-ipt-cum ssp-sep ssp-ipt-hl-cum">{{ r.cum }}</td>
             </tr>
             {% endfor %}
         </tbody>

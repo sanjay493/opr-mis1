@@ -279,6 +279,60 @@ def delete_ss_ipt_requirement(financial_year, item, from_plant, to_plant):
         conn.close()
 
 
+def get_ss_ipt_actuals(months):
+    """Manually entered IPT actuals -> {(item, from_plant, to_plant, month): actual_kt}."""
+    if not months:
+        return {}
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        phs = ",".join(["%s"] * len(months))
+        cur.execute(f"""
+            SELECT item, from_plant_code, to_plant_code, report_month, actual_kt
+            FROM special_steel_ipt_actual WHERE report_month IN ({phs})
+        """, list(months))
+        out = {(i, f, t, m): v for i, f, t, m, v in cur.fetchall()}
+    finally:
+        conn.close()
+    return out
+
+
+def save_ss_ipt_actuals(rows):
+    """Upsert manual IPT actuals; a row with actual_kt None deletes the entry
+    (the report then falls back to the ipt_monthly figure). Each row:
+    {item, from_plant, to_plant, report_month, actual_kt}."""
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        saved = 0
+        _ver.bump(cur)
+        for r in rows:
+            item = (r.get("item") or "").strip()
+            frm, to = (r.get("from_plant") or "").strip(), (r.get("to_plant") or "").strip()
+            month = (r.get("report_month") or "").strip()
+            if not item or not frm or not to or len(month) != 7:
+                continue
+            if r.get("actual_kt") is None:
+                cur.execute("DELETE FROM special_steel_ipt_actual WHERE report_month=%s AND item=%s "
+                            "AND from_plant_code=%s AND to_plant_code=%s", (month, item, frm, to))
+            else:
+                _keys.fits("item", item, 64, nullable=False)
+                _keys.ensure_month(cur, month, bump=False)
+                _keys.ensure_plant(cur, frm, bump=False)
+                _keys.ensure_plant(cur, to, bump=False)
+                cur.execute("""
+                    INSERT INTO special_steel_ipt_actual
+                        (report_month, item, from_plant_code, to_plant_code, actual_kt)
+                    VALUES (%s, %s, %s, %s, %s)
+                    AS new ON DUPLICATE KEY UPDATE actual_kt = new.actual_kt
+                """, (month, item, frm, to, float(r["actual_kt"])))
+            saved += 1
+        conn.commit()
+    finally:
+        conn.close()
+    return saved
+
+
 # ── Named queries ────────────────────────────────────────────────────────────
 # special_steel_orders
 
