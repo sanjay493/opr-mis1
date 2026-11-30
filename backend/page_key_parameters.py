@@ -436,6 +436,8 @@ _ROWS = [
     (None, "", _SPACER, None, 0, {}),
     ("HM Sent to PCM/Sand Pit/Dry Pit", "'000 T", "general", "hm_to_pcm_sandpit_drypit", 1, {"label_rowspan": 2}),
     (None,                  "%",        "ratio_general_prod", ("hm_to_pcm_sandpit_drypit", ["Hot Metal"]), 1, {"continuation": True}),
+    # Same figure as page 6's CS to HM Ratio heatmap, last (Apr-report month) column.
+    ("CS to HM Ratio",            "--",       "cs_hm", None, 3, {"note": "PCM/Sand Pit/Dry Pit/ASP excluded"}),
     ("TMI",                       "kg/TCS",   "sms_join", "tmi", 0, {}),
     ("CHM Ratio",                 "--",       "general", "coal_to_hm", 3, {}),
     (None, "", _SPACER, None, 0, {}),
@@ -529,6 +531,8 @@ def generate_key_parameters(report_month: str) -> dict:
     # _value_added_qty_and_pct's docstring.
     vap_by_plant = {p: _value_added_qty_and_pct(p, ytd_months, production) for p in PLANTS}
     ss_fs_by_plant = {p: _ss_in_fs_qty_and_pct(p, ytd_months, production) for p in PLANTS}
+    from page5_6 import cs_hm_ratio_ytd
+    cs_hm = cs_hm_ratio_ytd(report_month)
 
     # Rows between the "Major Efficiency Parameters"
     # section header and whatever ends it (the next section header, or the
@@ -613,6 +617,8 @@ def generate_key_parameters(report_month: str) -> dict:
                     v = _round(raw_rs / crude_tonnes, dp)
                 else:
                     v = None
+            elif kind == "cs_hm":
+                v = cs_hm.get(plant)
             elif kind == "sms_join":
                 v = _sms_joined(plant, spec, techno, dp)
             elif kind == "coal_blend":

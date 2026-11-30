@@ -63,6 +63,13 @@
                data columns. Labels just wrap onto more lines as it narrows
                (auto layout never goes below the longest word anyway). #}
             {% set _n_mon = page.month_labels | length %}
+            {# Page 27 past 15 data columns (3 FY + Target + months + 3; Dec-Mar):
+               month cells get a smaller font and no side padding so the table
+               fits the width instead of the whole page being shrunk.
+               !important: page 27's 8pt font and 1.5px side padding come from
+               layout_config.json as !important CSS (main.html page_layouts). #}
+            {% set _mon_tight = 'font-size:7pt !important;padding-left:0 !important;padding-right:0 !important;'
+                                if (_major27 and _n_mon + 7 > 15) else '' %}
             {% set _mon_frac = [[(_n_mon - 3) / 9, 0] | max, 1] | min %}
             {% set _pw_max, _pw_min = (10, 7) if _major27 else (14, 9) %}
             {% set _param_w = (_pw_max - (_pw_max - _pw_min) * _mon_frac) | round(1) %}
@@ -123,13 +130,18 @@
                 {# Report month (last YTD month) and its Apr-to-month
                    cumulative column each get their own pair. #}
                 {% for m in page.month_labels %}
-                <th style="padding:{{ _th_pad }};border:1px solid {{ colors.border_black }};{% if loop.last %}{{ _mon_st }}{% endif %}">{{ m }}</th>
+                <th style="padding:{{ _th_pad }};border:1px solid {{ colors.border_black }};{% if loop.last %}{{ _mon_st }}{% endif %}{{ _mon_tight }}">{{ m }}</th>
                 {% endfor %}
                 {% if _is_major %}
                 {# "Apr-Mar'27" -> "A-Mar'27" (and the CPLY one alike), kept
                    on one line so both cumulative headers read the same. #}
                 {% set _cum = ('A-' ~ page.cum_label.split('-', 1)[1]) if '-' in page.cum_label else page.cum_label %}
                 {% set _cum_cply = ('A-' ~ page.cum_cply_label.split('-', 1)[1]) if '-' in page.cum_cply_label else page.cum_cply_label %}
+                {# A whole FY ("Apr-Mar'26") reads "25-26", like the past-FY columns. #}
+                {% if page.cum_label.startswith('Apr-Mar') %}
+                {% set _cum = '%02d-%s' | format((page.cum_label[-2:] | int) - 1, page.cum_label[-2:]) %}
+                {% set _cum_cply = '%02d-%s' | format((page.cum_cply_label[-2:] | int) - 1, page.cum_cply_label[-2:]) %}
+                {% endif %}
                 <th style="padding:{{ _th_pad }};border:1px solid {{ colors.border_black }};white-space:nowrap;">{{ page.cply_label }}</th>
                 <th style="padding:{{ _th_pad }};border:1px solid {{ colors.border_black }};white-space:nowrap;{{ _cum_st }}">{{ _cum }}</th>
                 <th style="padding:{{ _th_pad }};border:1px solid {{ colors.border_black }};white-space:nowrap;">{{ _cum_cply }}</th>
@@ -188,7 +200,7 @@
                 <td style="padding:{{ _td_pad }};{{ _td }}text-align:center;">{{ row.fy1 }}</td>
                 <td style="padding:{{ _td_pad }};{{ _td }}text-align:center;{{ _tgt_st }}">{{ row.target }}</td>
                 {% for v in row.months %}
-                <td style="padding:{{ _td_pad }};{{ _td }}text-align:center;{% if loop.last %}{{ _mon_st }}{% endif %}">{{ v }}</td>
+                <td style="padding:{{ _td_pad }};{{ _td }}text-align:center;{% if loop.last %}{{ _mon_st }}{% endif %}{{ _mon_tight }}">{{ v }}</td>
                 {% endfor %}
                 <td style="padding:{{ _td_pad }};{{ _td }}text-align:center;">{{ row.cply }}</td>
                 <td style="padding:{{ _td_pad }};{{ _td }}text-align:center;{{ _cum_st }}">{{ row.cum }}</td>

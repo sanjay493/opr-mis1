@@ -538,7 +538,7 @@ def _ratio3(cs_v, hm_v, pig_v, hm_asp_v):
 
 
 def _compute_ratio_series(report_month: str):
-    """Returns (x_labels, fy_point_count, ratio3).
+    """Returns (x_labels, fy_point_count, ratio3, cur_fy_label).
     fy_point_count is how many of the leading x_labels are annual FY points
     (always 3) — the rest are current-FY month labels."""
     y, m_num = int(report_month[:4]), int(report_month[5:7])
@@ -563,8 +563,11 @@ def _compute_ratio_series(report_month: str):
     x_labels = []
     ratio3 = {p: [] for p in _5P}
 
+    def _yy(fy):
+        return f"{fy % 100:02d}-{(fy + 1) % 100:02d}"
+
     for fy in hist_fys:
-        x_labels.append(f"FY{fy % 100:02d}-{(fy + 1) % 100:02d}")
+        x_labels.append(_yy(fy))
         fy_mo = _fy_months_p6(fy)
         for plant in _5P:
             cs_tot     = _sum_over(cs[plant], fy_mo)
@@ -574,7 +577,7 @@ def _compute_ratio_series(report_month: str):
             ratio3[plant].append(_ratio3(cs_tot, hm_tot, pig_tot, hm_asp_tot))
 
     for mo in cur_months:
-        x_labels.append(f"{_MON_ABBR[int(mo[5:7])]}'{mo[2:4]}")
+        x_labels.append(_MON_ABBR[int(mo[5:7])])
         for plant in _5P:
             ratio3[plant].append(_ratio3(
                 cs[plant].get(mo), hm[plant].get(mo), pig[plant].get(mo), hm_asp[plant].get(mo),
@@ -582,15 +585,25 @@ def _compute_ratio_series(report_month: str):
 
     # Last column: the current FY till the report month, a ratio of sums like
     # the FY columns (not an average of the monthly ratios).
-    till = "Apr" if len(cur_months) == 1 else f"Apr&ndash;{_MON_ABBR[m_num]}"
-    x_labels.append(f"FY{cur_fy % 100:02d}-{(cur_fy + 1) % 100:02d}<br/>{till}")
+    # A complete FY (March) reads as a plain "YY-YY" like the past-FY columns.
+    if m_num == 3:
+        till = _yy(cur_fy)
+    else:
+        till = "Apr" if len(cur_months) == 1 else f"Apr&ndash;{_MON_ABBR[m_num]}"
+    x_labels.append(till)
     for plant in _5P:
         ratio3[plant].append(_ratio3(
             _sum_over(cs[plant], cur_months), _sum_over(hm[plant], cur_months),
             _sum_over(pig[plant], cur_months), _sum_over(hm_asp[plant], cur_months),
         ))
 
-    return x_labels, len(hist_fys), ratio3
+    return x_labels, len(hist_fys), ratio3, f"FY{_yy(cur_fy)}"
+
+
+def cs_hm_ratio_ytd(report_month: str) -> dict:
+    """{plant: CS/HM ratio, Apr..report_month} — the heatmap's last column,
+    also printed on the Inter Plant Performance Comparison page."""
+    return {p: vals[-1] for p, vals in _compute_ratio_series(report_month)[2].items()}
 
 
 # Sequential slate ramp (light -> dark), built around the %Gr columns' own
@@ -624,7 +637,8 @@ def _heatmap_cell_color(v, lo, hi):
     return steps[idx]
 
 
-def _ratio_heatmap_html(x_labels: list, fy_point_count: int, series: dict, title: str) -> str:
+def _ratio_heatmap_html(x_labels: list, fy_point_count: int, series: dict, title: str,
+                        cur_fy_label: str = "") -> str:
     """Plants (rows) x periods (columns) grid, one cell per ratio value,
     shaded on a single sequential slate ramp (light = lower ratio, dark =
     higher) with the value itself printed in the cell — a heatmap reads a
@@ -655,11 +669,19 @@ def _ratio_heatmap_html(x_labels: list, fy_point_count: int, series: dict, title
     def _sep(i):
         return "border-left:1px solid #1e293b;" if i in (fy_point_count, ytd) else ""
 
-    head_cells = "".join(
-        f'<th style="padding:2.5px 1.5px;border:1px solid {_GRID_BORDER};font-size:6.8px;'
-        f'font-weight:{"bold" if i < fy_point_count or i == ytd else "600"};{_sep(i)}">{lbl}</th>'
-        for i, lbl in enumerate(x_labels)
-    )
+    # Two header rows: past FYs and the till-month column span both rows; the
+    # current FY's name is merged over its month columns, which show the month only.
+    def _th(i, lbl, attrs):
+        return (f'<th {attrs} style="padding:2.5px 1.5px;border:1px solid {_GRID_BORDER};font-size:6.8px;'
+                f'font-weight:{"bold" if i < fy_point_count or i == ytd else "600"};{_sep(i)}">{lbl}</th>')
+
+    head_top = "".join(_th(i, x_labels[i], 'rowspan="2"') for i in range(fy_point_count))
+    n_months = ytd - fy_point_count
+    if n_months:
+        head_top += (f'<th colspan="{n_months}" style="padding:2.5px 1.5px;border:1px solid {_GRID_BORDER};'
+                     f'font-size:6.8px;font-weight:bold;{_sep(fy_point_count)}">{cur_fy_label}</th>')
+    head_top += _th(ytd, x_labels[ytd], 'rowspan="2"')
+    head_months = "".join(_th(i, x_labels[i], "") for i in range(fy_point_count, ytd))
 
     body_rows = []
     for plant, vals in series.items():
@@ -691,8 +713,8 @@ def _ratio_heatmap_html(x_labels: list, fy_point_count: int, series: dict, title
         f'<div style="font-size:12pt;font-weight:bold;font-family:Arial,sans-serif;'
         f'color:#1e293b;margin-bottom:6px;">{title}</div>'
         '<table style="width:100%;border-collapse:collapse;font-family:Arial,sans-serif;">'
-        f'<thead><tr><th style="padding:2.5px 4px;border:1px solid {_GRID_BORDER};font-size:6.8px;">PLANT</th>'
-        f'{head_cells}</tr></thead>'
+        f'<thead><tr><th rowspan="2" style="padding:2.5px 4px;border:1px solid {_GRID_BORDER};font-size:6.8px;">PLANT</th>'
+        f'{head_top}</tr><tr>{head_months}</tr></thead>'
         f'<tbody>{"".join(body_rows)}</tbody>'
         '</table>'
         '<div style="text-align:center;font-size:10.5pt;font-weight:bold;color:#1e293b;'
@@ -708,8 +730,8 @@ def generate_page6_trend_charts_html(report_month: str) -> str:
     pair of stacked line graphs — see dataviz skill guidance: a 5-plant x
     ~15-period grid of a single ratio is a magnitude-over-a-grid job, which
     reads far better as a heatmap than as overlapping lines)."""
-    x_labels, fy_point_count, ratio3 = _compute_ratio_series(report_month)
+    x_labels, fy_point_count, ratio3, cur_fy_label = _compute_ratio_series(report_month)
     return _ratio_heatmap_html(
         x_labels, fy_point_count, ratio3,
-        "CS to HM Ratio",
+        "CS to HM Ratio", cur_fy_label,
     )
