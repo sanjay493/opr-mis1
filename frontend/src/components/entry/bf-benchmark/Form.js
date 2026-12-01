@@ -246,7 +246,7 @@ function BFInner() {
       description={<>
         Manage non-SAIL large BFs and their per-FY figures (non-SAIL BFs only publish Financial Year totals,
         not monthly ones), plus Working Volume for any SAIL blast furnace.
-        See the comparison at <a href="/reports/special-steel-ipt?tab=bf-benchmark">Large BF Benchmarking</a>.
+        See the comparison at <a href="/reports/blast-furnace?tab=bf-benchmark">Large BF Benchmarking</a>.
       </>}
     >
         <Status status={error ? { type: 'error', text: error } : null} />

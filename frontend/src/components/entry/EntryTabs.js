@@ -1,12 +1,12 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import GlobalNavbar from '@/components/GlobalNavbar';
 import RequireEditor from '@/components/RequireEditor';
 import { EmbeddedContext } from '@/components/EmbeddedContext';
-import { groupById } from './entryGroups';
+import { groupById, tabHref } from './entryGroups';
 import s from './EntryTabs.module.css';
 
 const loading = () => <div className={s.loading}>Loading…</div>;
@@ -60,6 +60,14 @@ export default function EntryTabs({ groupId }) {
 
   const requested = searchParams.get('tab');
   const active = group.tabs.some((t) => t.id === requested) ? requested : group.tabs[0].id;
+
+  // A ?tab= that now belongs to another group (a form moved to a different
+  // page, e.g. an old /data-entry/production-techno?tab=techno-manual link)
+  // is sent on to that group's page.
+  const movedTo = requested && requested !== active && tabHref(requested) !== '/data-entry' ? tabHref(requested) : null;
+  useEffect(() => {
+    if (movedTo) router.replace(movedTo);
+  }, [movedTo, router]);
 
   // Tabs opened so far (kept mounted). Updated during render when a new tab
   // becomes active — React's "adjust state on prop change" pattern.

@@ -47,7 +47,8 @@ export const NAV_ITEMS = [
           // Each is a tabbed page grouping several entry forms — see
           // components/entry/entryGroups.js for the tabs of each (the hub
           // and sitemap list those tabs, so no `desc` here).
-          { label: 'Production & Techno Entry', link: '/data-entry/production-techno', subject: [PROD, TECHNO], icon: '📊' },
+          { label: 'Production & Plan Entry', link: '/data-entry/production-techno', subject: PROD, icon: '📊' },
+          { label: 'Techno & Key Parameters', link: '/data-entry/techno-entry', subject: TECHNO, icon: '⚙️' },
           { label: 'Mines Entry', link: '/data-entry/mines', subject: MINES, icon: '⛏️' },
           { label: 'Special Steel Entry', link: '/data-entry/special-steel-entry', subject: SSIPT, icon: '🔩' },
           { label: 'Report Commentary & Market', link: '/data-entry/commentary', subject: MARKET, icon: '📝' },
@@ -77,12 +78,7 @@ export const NAV_ITEMS = [
       {
         groupLabel: 'Rail Logistics',
         children: [
-          { label: 'Monthly Rail Loading · p. 40.05', link: '/data-entry/reference?tab=rail-loading', subject: RAIL, icon: '🚆',
-            desc: 'Rakes loaded in the month by commodity: iron ore by mines group, flux by mine, ports, coal, plant despatch and export.' },
-          { label: 'Iron Ore Rakes from Mines · p. 40.07', link: '/data-entry/reference?tab=iron-ore-rakes', subject: RAIL, icon: '⛏️',
-            desc: 'Iron ore rakes loaded at each mine by wagon type and destination, for months the mines rake file does not cover.' },
-          { label: 'Steel Rake Despatch · pp. 40.1–40.3', link: '/data-entry/reference?tab=rake-despatch', subject: RAIL, icon: '🚂',
-            desc: 'Plan rakes/day and rakes despatched by plant and wagon type, for months with no Despatch Summary Report PDF.' },
+          { label: 'Rail Loading, Ore Rakes & Steel Despatch', link: '/data-entry/rail-logistics', subject: RAIL, icon: '🚆' },
           { label: 'Rakes Detention · pp. 1026–1040', link: '/data-entry/rake-detention', subject: RAIL, icon: '🚃',
             desc: 'Plant-wise rake detention from the SAIL Rail Movement Cell\'s Average Plant Detention Report — every figure entered directly.' },
         ]
@@ -110,7 +106,7 @@ export const NAV_ITEMS = [
     submenu: [
       { label: 'Missing Data Checklist', link: '/todo/missing-data', subject: WHOLE, icon: '📋' },
       { label: 'Techno Verification', link: '/reports/techno?tab=verification', subject: TECHNO, icon: '🔍' },
-      { label: 'Techno Data Correction', link: '/data-entry/production-techno?tab=techno-correction', subject: TECHNO, icon: '✏️' },
+      { label: 'Techno Data Correction', link: '/data-entry/techno-entry?tab=techno-correction', subject: TECHNO, icon: '✏️' },
       { label: 'Upcoming Jobs', link: '/todo', subject: WHOLE, icon: '✅' },
       { label: 'Daily Work Log', link: '/worklog', subject: WHOLE, icon: '📝' },
     ]
@@ -120,7 +116,6 @@ export const NAV_ITEMS = [
     icon: '🖨️',
     submenu: [
       { label: 'OMI Report (PDF)', link: '/report', subject: WHOLE, icon: '📈' },
-      { label: 'Excel Report', link: '/reports/excel', subject: WHOLE, icon: '📗' },
       { label: 'ABP', link: '/reports/abp', subject: WHOLE, icon: '🎯' },
       { label: 'External & Routine Reports', link: '/reports/external', subject: WHOLE, icon: '📮' },
     ]
@@ -133,9 +128,11 @@ export const NAV_ITEMS = [
         groupLabel: 'Reports',
         children: [
           { label: 'Production Reports', link: '/reports/production-analysis', subject: PROD, icon: '📊' },
+          { label: 'Plan vs Actual & Mills', link: '/reports/excel', subject: PROD, icon: '📗' },
           { label: 'Techno Reports', link: '/reports/techno', subject: TECHNO, icon: '⚙️' },
+          { label: 'Blast Furnace', link: '/reports/blast-furnace', subject: TECHNO, icon: '🔥' },
           { label: 'Iron Ore Mines', link: '/reports/mines', subject: MINES, icon: '⛏️' },
-          { label: 'Special Steel, IPT & BF Benchmarking', link: '/reports/special-steel-ipt', subject: SSIPT, icon: '🔩' },
+          { label: 'Special Steel & IPT', link: '/reports/special-steel-ipt', subject: SSIPT, icon: '🔩' },
           { label: 'Cost of Production', link: '/reports/cost-production', subject: COST, icon: '💰' },
           { label: 'Loss, Breakdown & Capital Repair', link: '/reports/loss-breakdown', subject: REPAIR, icon: '🛠️' },
           { label: 'Rail Logistics', link: '/reports/logistics', subject: RAIL, icon: '🚆' },
