@@ -5,8 +5,10 @@ PDF extractor for the Rail Movement Cell's monthly "Despatch Summary Report"
 Rail Logistics page. Never writes to the DB itself.
 
 Pages used (found by title, not position):
-  - DESPATCH SUMMARY REPORT (page 1): per-plant month-end position, slab
-    despatch between plants, slag / coke / sinter rakes.
+  - DESPATCH SUMMARY REPORT (page 1): per plant, the month's rakes (CUMM.)
+    and plan rakes/day for iron & steel (BSP also its DMT part) and for
+    slag / coke / sinter; slab despatch between plants. The day-of-report
+    columns (empties, made over, under loading, forecast) are not kept.
   - MONTHWISE STEEL DESPATCH (INCLUDING EXPORT) SUMMARY (page 2): rakes per
     plant x wagon type x month of the FY, and export rakes per destination.
   - MONTHWISE STEEL DESPATCH SUMMARY DURING ... (page 5): total rakes per
@@ -32,27 +34,18 @@ _MONTHS = ["APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC", "JAN",
 _NUM = re.compile(r"^-?\d+(?:\.\d+)?$")
 _FY = re.compile(r"^(\d{4})-(\d{2})$")
 
-# Page 1, main table: metric -> x0 range of its column.
-_P1_COLS = [
-    ("plan_avg_day", 80, 125), ("empties_received", 125, 175), ("made_over", 175, 250),
-    ("cumm", 250, 330), ("avg_day", 330, 415), ("diff_plan", 415, 475),
-    ("made_over_after_00", 475, 515), ("under_loading", 515, 560), ("empty_forecast", 560, 615),
-]
-# Columns whose BSP cell also carries a DMT sub-figure printed under the main one.
-_P1_DMT = {"empties_received", "made_over", "cumm", "empty_forecast"}
-# Page 1, slag / coke / sinter table.
-_P1_BYPRODUCT_COLS = [
-    ("slag_plan_avg_day", 80, 135), ("slag_on_date", 135, 170), ("slag_cumm", 170, 210), ("slag_avg_day", 210, 250),
-    ("coke_plan_avg_day", 250, 290), ("coke_on_date", 290, 330), ("coke_cumm", 330, 380), ("coke_avg_day", 380, 425),
-    ("sinter_plan_avg_day", 425, 470), ("sinter_on_date", 470, 510), ("sinter_cumm", 510, 560), ("sinter_avg_day", 560, 615),
-]
-
-# Every metric code stored in rake_despatch_position, in display order.
-POSITION_METRICS = (
-    [m for m, _a, _b in _P1_COLS]
-    + [f"{m}_dmt" for m, _a, _b in _P1_COLS if m in _P1_DMT]
-    + [m for m, _a, _b in _P1_BYPRODUCT_COLS]
-)
+# Page 1 commodities, stored per plant in rake_despatch_month. IRON_STEEL is
+# the main table; IRON_STEEL_DMT is BSP's DMT part of it (printed under the
+# main figure, no plan); SLAG / COKE / SINTER are the by-product table.
+COMMODITIES = ["IRON_STEEL", "IRON_STEEL_DMT", "SLAG", "COKE", "SINTER"]
+_BYPRODUCTS = ["SLAG", "COKE", "SINTER"]
+# Main-table column headings (one distinctive word each); a number belongs to
+# the heading whose centre is nearest. Only "plan" and "cumm" are kept.
+_P1_MAIN_HDRS = {"AVG./DAY": "plan", "RECEIVED": "empties", "MADE": "made_over", "CUMM.": "cumm",
+                 "AVERAGE": "avg", "DIFFERENCE": "diff", "AFTER": "after_00", "U/LOADING": "under_loading",
+                 "FORECAST": "forecast"}
+# By-product table headings, repeated once per commodity left to right.
+_P1_BY_HDRS = {"AVG/DAY": "plan", "DT.": "on_date", "CUMM.": "cumm", "AVG.": "avg"}
 
 
 def _num(text):
@@ -111,7 +104,12 @@ def _as_on(page):
             digits = re.findall(r"\d+", " ".join(texts[3:]))
             if len(digits) >= 3:
                 d, m, y = int(digits[0]), int(digits[1]), int(digits[2])
-                return date(y, m, d)
+                if not 1 <= d <= 31:
+                    raise ValueError(f"Bad 'REPORT AS ON' day {d} on page 1.")
+                # A day past month end (the Nov-2026 report printed
+                # '31 . 11. 2026') rolls over: 31.11 -> 1.12, as a normal
+                # month-end report would say.
+                return date(y, m, 1) + timedelta(days=d - 1)
     raise ValueError("Could not read the 'REPORT AS ON' date on page 1.")
 
 
@@ -142,35 +140,60 @@ def _page1(page):
     split = slag["top"] if slag else 1e9
     main_end = slab_hdr["top"] if slab_hdr else split
 
-    position, printed_sail = {}, {}
+    commodities, printed_sail = {}, {}
 
-    # Main table: a plant's cell values sit within its row band; BSP's cells
-    # carry a second, DMT figure below the main one.
+    def put(plant, commodity, field, value):
+        target = printed_sail if plant == "SAIL" else commodities.setdefault(plant, {})
+        target.setdefault(commodity, {"plan_per_day": None, "rakes": None})[field] = value
+
+    def centre(w):
+        return (w["x0"] + w["x1"]) / 2
+
+    # Main table: a plant's cell values sit within its row band; BSP's CUMM.
+    # cell carries a second, DMT figure below the main one. Columns come from
+    # the headings (their x drifts between reports).
     main_labels = [w for w in labels if w["top"] < main_end]
+    first_top = min((w["top"] for w in main_labels), default=main_end)
+    hdrs = []
+    for w in words:
+        kind = _P1_MAIN_HDRS.get(w["text"].upper())
+        if kind and w["top"] < first_top:
+            hdrs.append((kind, centre(w)))
+    hdrs = [h for h in hdrs if h[0] != "made_over"] + sorted(
+        [h for h in hdrs if h[0] == "made_over"], key=lambda h: h[1])[:1]   # yesterday's MADE, not "MADE OVER AFTER"
     cells = {}
     for w in words:
-        if w["top"] >= main_end or w["x0"] < 80 or _num(w["text"]) is None:
+        if w["top"] >= main_end or w["x0"] < 80 or _num(w["text"]) is None or not hdrs:
             continue
         lab = _nearest(w["top"], main_labels, 14)
-        col = _col(w["x0"], _P1_COLS)
-        if lab and col:
-            cells.setdefault((lab["text"], col), []).append(w)
-    for (plant, col), ws in cells.items():
+        kind = min(hdrs, key=lambda h: abs(h[1] - centre(w)))[0]
+        if lab and kind in ("plan", "cumm"):
+            cells.setdefault((lab["text"], kind), []).append(w)
+    for (plant, kind), ws in cells.items():
         ws.sort(key=lambda w: w["top"])
-        target = printed_sail if plant == "SAIL" else position.setdefault(plant, {})
-        target[col] = _int_or_float(_num(ws[0]["text"]))
-        if len(ws) > 1 and col in _P1_DMT:
-            target[f"{col}_dmt"] = _int_or_float(_num(ws[1]["text"]))
+        v = _int_or_float(_num(ws[0]["text"]))
+        put(plant, "IRON_STEEL", "plan_per_day" if kind == "plan" else "rakes", v)
+        if kind == "cumm" and len(ws) > 1:
+            put(plant, "IRON_STEEL_DMT", "rakes", _int_or_float(_num(ws[1]["text"])))
 
-    # Slag / coke / sinter: one printed line per plant.
+    # Slag / coke / sinter: one printed line per plant; the four headings
+    # repeat per commodity, left to right.
+    by_labels = [l for l in labels if l["top"] > split]
+    by_top = min((l["top"] for l in by_labels), default=1e9)
+    by_hdrs = {}
     for w in words:
-        if w["top"] <= split or w["x0"] < 80 or _num(w["text"]) is None:
+        kind = _P1_BY_HDRS.get(w["text"].upper())
+        if kind and split <= w["top"] < by_top:
+            by_hdrs.setdefault(kind, []).append(centre(w))
+    anchors = [(kind, _BYPRODUCTS[i], x) for kind, xs in by_hdrs.items() for i, x in enumerate(sorted(xs)[:3])]
+    for w in words:
+        if w["top"] <= split or w["x0"] < 80 or _num(w["text"]) is None or not anchors:
             continue
-        lab = _nearest(w["top"], [l for l in labels if l["top"] > split], 6)
-        col = _col(w["x0"], _P1_BYPRODUCT_COLS)
-        if lab and col:
-            target = printed_sail if lab["text"] == "SAIL" else position.setdefault(lab["text"], {})
-            target[col] = _int_or_float(_num(w["text"]))
+        lab = _nearest(w["top"], by_labels, 6)
+        kind, commodity, _x = min(anchors, key=lambda a: abs(a[2] - centre(w)))
+        if lab and kind in ("plan", "cumm"):
+            put(lab["text"], commodity, "plan_per_day" if kind == "plan" else "rakes",
+                _int_or_float(_num(w["text"])))
 
     # Slab despatch: "BSL RSP 3 7548.6" lines under the FROM/TO header.
     slab, note_lines = [], []
@@ -186,7 +209,7 @@ def _page1(page):
         for top, ws in lines:
             if note_hdr < top < split:
                 note_lines.append(" ".join(w["text"] for w in ws))
-    return position, printed_sail, slab, " ".join(note_lines).strip() or None
+    return commodities, printed_sail, slab, " ".join(note_lines).strip() or None
 
 
 # ── page 2 ───────────────────────────────────────────────────────────────────
@@ -205,7 +228,9 @@ def _page2(page, report_month):
 
     # Despatch grid.
     grid = [w for w in words if 70 < w["top"] < exp_top - 15]
-    row_labels = [w for w in grid if 105 <= w["x0"] < 140 and re.match(r"^[A-Z./]+$", w["text"])
+    # Type column sits between the plant names (x0 ~72) and APR (~136); its
+    # labels are centred, so x0 drifts (Nov-2026 PDF: 100.7 for FOULAD).
+    row_labels = [w for w in grid if 90 <= w["x0"] < 135 and re.match(r"^[A-Z./]+$", w["text"])
                   and w["text"] not in ("AVG./DAY",)]
     plant_labels = sorted([w for w in grid if w["x0"] < 100 and w["text"] in _ALL], key=lambda w: w["top"])
     values = {}
@@ -302,13 +327,17 @@ def _page5(page, report_month):
     words = _words(page)
     hdr = {w["text"].upper(): w["x0"] for w in words if w["text"].upper() in _MONTHS and w["top"] < 80}
     cumm_hdr = next(w for w in words if w["text"].upper().startswith("CUMM"))
-    years = [w for w in words if _FY.match(w["text"]) and 140 < w["x0"] < 200 and w["top"] > 75]
-    plant_labels = sorted([w for w in words if w["text"] in _ALL and w["x0"] < 150 and w["top"] > 75],
+    # Columns are placed from the header words, not fixed x: the table's left
+    # edge moves between reports (Nov-2026 PDF sits ~60pt right of earlier).
+    type_x = next(w["x0"] for w in words if w["text"].upper() == "TYPE" and w["top"] < 80)
+    apr_x = hdr["APR"]
+    years = [w for w in words if _FY.match(w["text"]) and type_x - 15 < w["x0"] < apr_x - 5 and w["top"] > 75]
+    plant_labels = sorted([w for w in words if w["text"] in _ALL and w["x0"] < type_x and w["top"] > 75],
                           key=lambda w: w["top"])
 
     rows = {}
     for w in words:
-        if w["x0"] < 195 or w["top"] < 75 or _num(w["text"]) is None:
+        if w["x0"] < apr_x - 15 or w["top"] < 75 or _num(w["text"]) is None:
             continue
         lab = _nearest(w["top"], years, 5)
         if lab is None:
@@ -352,17 +381,19 @@ def _page5(page, report_month):
 
 # ── checks ───────────────────────────────────────────────────────────────────
 
-def _checks(position, printed_p1_sail, types, printed_totals, history, printed_hist_sail,
+def _checks(commodities, printed_p1_sail, types, printed_totals, history, printed_hist_sail,
             printed_cumm, export, printed_export, report_month):
     out = []
 
     def close(a, b, tol=0.011):
         return a is None or b is None or abs(float(a) - float(b)) <= tol
 
-    for metric, v in printed_p1_sail.items():
-        s = sum(position.get(p, {}).get(metric) or 0 for p in PLANTS)
-        if not close(s, v, 0.02):
-            out.append(f"Page 1: SAIL {metric} is printed as {v} but the plants add up to {round(s, 2)}.")
+    for commodity, fields in printed_p1_sail.items():
+        for field, v in fields.items():
+            s = sum((commodities.get(p, {}).get(commodity) or {}).get(field) or 0 for p in PLANTS)
+            if not close(s, v, 0.02):
+                what = "plan/day" if field == "plan_per_day" else "rakes"
+                out.append(f"Page 1: SAIL {commodity} {what} is printed as {v} but the plants add up to {round(s, 2)}.")
 
     for m in sorted(types):
         sail_sum = 0
@@ -382,12 +413,14 @@ def _checks(position, printed_p1_sail, types, printed_totals, history, printed_h
         if h is not None and h != sail_sum:
             out.append(f"SAIL {m}: page 2 shows {sail_sum} rakes but page 5 shows {h}.")
 
-    if report_month in types:
-        for p in PLANTS:
-            c = position.get(p, {}).get("cumm")
-            s = sum((types[report_month].get(p) or {}).values())
-            if c is not None and c != s:
-                out.append(f"{p}: page 1 cumulative is {c} but page 2 {report_month} shows {s}.")
+    # The report month's iron & steel rakes, three ways: page 1 CUMM., page 2
+    # (wagon types summed) and page 5.
+    for p in PLANTS:
+        c = (commodities.get(p, {}).get("IRON_STEEL") or {}).get("rakes")
+        t = sum((types.get(report_month, {}).get(p) or {}).values()) if report_month in types else None
+        h = history.get(report_month, {}).get(p)
+        if len({v for v in (c, t, h) if v is not None}) > 1:
+            out.append(f"{p} {report_month} iron & steel rakes: page 1 {c}, page 2 {t}, page 5 {h}.")
 
     for (plant, fy), printed in printed_cumm.items():
         months = _fy_months(int(fy[:4]))
@@ -414,24 +447,25 @@ def _checks(position, printed_p1_sail, types, printed_totals, history, printed_h
 # ── entry point ──────────────────────────────────────────────────────────────
 
 def extract(path: str) -> dict:
-    """-> {as_on, report_month, fy, position, slab, slab_note, types, history,
-    export, checks}. report_month is the month the file closes: the day
+    """-> {as_on, report_month, fy, commodities, slab, slab_note, types,
+    history, export, checks}. commodities: {plant: {commodity: {plan_per_day,
+    rakes}}} from page 1 (see COMMODITIES). report_month is the month the file closes: the day
     before its "as on" date (a 1.11.2026 file closes October 2026)."""
     with pdfplumber.open(path) as pdf:
         pages = _find_pages(pdf)
         as_on = _as_on(pages["p1"])
         report_month = (as_on - timedelta(days=1)).strftime("%Y-%m")
-        position, printed_p1_sail, slab, slab_note = _page1(pages["p1"])
+        commodities, printed_p1_sail, slab, slab_note = _page1(pages["p1"])
         fy_start, types, printed_totals, export, printed_export = _page2(pages["p2"], report_month)
         history, printed_hist_sail, printed_cumm = _page5(pages["p5"], report_month)
 
-    checks = _checks(position, printed_p1_sail, types, printed_totals, history, printed_hist_sail,
+    checks = _checks(commodities, printed_p1_sail, types, printed_totals, history, printed_hist_sail,
                      printed_cumm, export, printed_export, report_month)
     return {
         "as_on": as_on.isoformat(),
         "report_month": report_month,
         "fy": f"{fy_start}-{(fy_start + 1) % 100:02d}",
-        "position": position,
+        "commodities": commodities,
         "slab": slab,
         "slab_note": slab_note,
         "types": types,

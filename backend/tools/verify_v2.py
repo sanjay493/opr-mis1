@@ -64,7 +64,7 @@ V2_ONLY_TABLES = {
     "iron_ore_rake", "mining_leases",
     "production_op_monthly",
     "rail_loading_monthly",
-    "rake_despatch_history", "rake_despatch_position", "rake_despatch_type",
+    "rake_despatch_history", "rake_despatch_month", "rake_despatch_type",
     "rake_despatch_upload", "rake_export_despatch", "rake_slab_despatch",
     "rmt_ipt_row", "rmt_month", "rmt_plan_note", "rmt_stock_row",
     "unique_activity", "unique_activity_tag",

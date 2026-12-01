@@ -787,18 +787,20 @@ CREATE TABLE rake_despatch_history (
     CONSTRAINT fk_rake_desp_hist_plant FOREIGN KEY (plant_code) REFERENCES plant (plant_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- Page 1: the month-end position per plant (plan avg/day, cumulative,
--- average/day, rakes under loading, empty forecast, slag/coke/sinter ...),
--- one row per metric; the metric codes are listed in rake_despatch_extractor.
-CREATE TABLE rake_despatch_position (
+-- Page 1: each plant's rakes for the month (the CUMM. column at month end) and
+-- plan in rakes/day, per commodity: IRON_STEEL (the main table), its BSP
+-- DMT part IRON_STEEL_DMT (no plan printed), SLAG, COKE, SINTER. Replaced
+-- rake_despatch_position (2026-12-02, migrate_rake_despatch_month.sql).
+CREATE TABLE rake_despatch_month (
     report_month CHAR(7)     NOT NULL,
     plant_code   VARCHAR(8)  NOT NULL,
-    metric       VARCHAR(32) NOT NULL,
-    value        DOUBLE      NULL,
-    -- repo.rake.rake_despatch_position_rows, save_rake_despatch
-    PRIMARY KEY (report_month, plant_code, metric),
-    CONSTRAINT fk_rake_desp_pos_month FOREIGN KEY (report_month) REFERENCES cal_month (report_month),
-    CONSTRAINT fk_rake_desp_pos_plant FOREIGN KEY (plant_code) REFERENCES plant (plant_code)
+    commodity    VARCHAR(16) NOT NULL,
+    plan_per_day DOUBLE      NULL,
+    rakes        INT         NULL,
+    -- repo.rake.rake_despatch_month_rows (WHERE report_month BETWEEN ...), save_rake_despatch
+    PRIMARY KEY (report_month, plant_code, commodity),
+    CONSTRAINT fk_rake_desp_mon_month FOREIGN KEY (report_month) REFERENCES cal_month (report_month),
+    CONSTRAINT fk_rake_desp_mon_plant FOREIGN KEY (plant_code) REFERENCES plant (plant_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Page 1: slab rakes sent between plants in the month.

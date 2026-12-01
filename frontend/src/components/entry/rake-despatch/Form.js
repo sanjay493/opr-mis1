@@ -16,7 +16,7 @@ const numOrNull = (v) => {
 // What MIS pages 40.1-40.3 print for one month: each plant's plan avg/day
 // and its rakes by wagon type (backend api_rake_despatch.py /manual). The
 // month's other Despatch Summary Report figures (slab, export, page-1
-// position) are kept when the month was uploaded.
+// slag / coke / sinter) are kept when the month was uploaded.
 function RakeDespatchEntryInner() {
   const [reportMonth, setReportMonth] = useState(thisMonth());
   const [plants, setPlants] = useState([]);

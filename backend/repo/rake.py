@@ -285,7 +285,7 @@ def save_rake_detention_annual(rows: List[Dict[str, Any]]) -> int:
 
 
 # ── Rake despatch (Despatch Summary Report; api_rake_despatch) ──────────────
-# v2-only tables: rake_despatch_upload / _type / _history / _position,
+# v2-only tables: rake_despatch_upload / _type / _history / _month,
 # rake_slab_despatch, rake_export_despatch. Plant rows only; SAIL is summed
 # by the caller.
 
@@ -316,10 +316,12 @@ def rake_despatch_upload(report_month: str) -> Optional[dict]:
     return rows[0] if rows else None
 
 
-def rake_despatch_position_rows(report_month: str) -> List[dict]:
-    """[{plant_code, metric, value}] for the month's page-1 position."""
-    return _read("SELECT plant_code, metric, value FROM rake_despatch_position"
-                 " WHERE report_month = %s ORDER BY plant_code, metric", (report_month,))
+def rake_despatch_month_rows(first_month: str, last_month: str) -> List[dict]:
+    """[{report_month, plant_code, commodity, plan_per_day, rakes}] (page 1:
+    the month's rakes and plan/day per commodity) for first_month..last_month."""
+    return _read("SELECT report_month, plant_code, commodity, plan_per_day, rakes FROM rake_despatch_month"
+                 " WHERE report_month BETWEEN %s AND %s ORDER BY report_month, plant_code, commodity",
+                 (first_month, last_month))
 
 
 def rake_slab_despatch_rows(report_month: str) -> List[dict]:
@@ -351,10 +353,13 @@ def rake_despatch_history_rows(first_month: str, last_month: str) -> List[dict]:
 
 def save_rake_despatch(data: Dict[str, Any], source_file: Optional[str], user: Optional[str]) -> dict:
     """Save one Despatch Summary Report (pdf_extractor_rake_despatch.extract's
-    shape) in one transaction. The month's page-1 position, slab and export
-    rows are replaced; wagon-type rows are replaced for every month the file
-    carries; page-5 history is upserted month by month.
-    -> {"report_month", "type_months", "history_months"}."""
+    shape) in one transaction. Only the report month is written / replaced
+    (page-1 commodity rakes and plan/day, slab, export, its wagon types and
+    its history). The
+    file's earlier months only fill gaps: a month (wagon types) or plant-month
+    (history) with nothing saved yet is inserted; saved ones are never
+    overwritten (the preview lists where they differ).
+    -> {"report_month", "type_months", "history_months"}: months written."""
     month = _keys.fit_month(data["report_month"])
     _keys.check_month(month)
     _keys.fits("slab_note", data.get("slab_note"), 255)
@@ -371,6 +376,9 @@ def save_rake_despatch(data: Dict[str, Any], source_file: Optional[str], user: O
                 _keys.fits("wagon_type", wagon, 16, nullable=False)
     for e in data.get("export") or []:
         _keys.fits("destination", e["destination"], 48, nullable=False)
+    for by_c in (data.get("commodities") or {}).values():
+        for c in by_c:
+            _keys.fits("commodity", c, 16, nullable=False)
     conn = connect()
     try:
         cur = conn.cursor()
@@ -382,14 +390,13 @@ def save_rake_despatch(data: Dict[str, Any], source_file: Optional[str], user: O
                     " as_on = new.as_on, slab_note = new.slab_note, source_file = new.source_file,"
                     " created_at = new.created_at, created_by = new.created_by",
                     (month, data["as_on"], data.get("slab_note"), source_file, user))
-        for table in ("rake_despatch_position", "rake_slab_despatch", "rake_export_despatch"):
+        for table in ("rake_despatch_month", "rake_slab_despatch", "rake_export_despatch"):
             cur.execute(f"DELETE FROM {table} WHERE report_month = %s", (month,))
-        pos = [(month, plant, metric, value)
-               for plant, metrics in (data.get("position") or {}).items()
-               for metric, value in metrics.items()]
-        if pos:
-            cur.executemany("INSERT INTO rake_despatch_position (report_month, plant_code, metric, value)"
-                            " VALUES (%s, %s, %s, %s)", pos)
+        com = [(month, plant, c, v.get("plan_per_day"), v.get("rakes"))
+               for plant, by_c in (data.get("commodities") or {}).items() for c, v in by_c.items()]
+        if com:
+            cur.executemany("INSERT INTO rake_despatch_month (report_month, plant_code, commodity, plan_per_day,"
+                            " rakes) VALUES (%s, %s, %s, %s, %s)", com)
         slab = [(month, s["from"], s["to"], s["rakes"], s.get("qty_mt")) for s in data.get("slab") or []]
         if slab:
             cur.executemany("INSERT INTO rake_slab_despatch (report_month, from_plant_code, to_plant_code, rakes,"
@@ -399,6 +406,11 @@ def save_rake_despatch(data: Dict[str, Any], source_file: Optional[str], user: O
         if export:
             cur.executemany("INSERT INTO rake_export_despatch (report_month, destination, plant_code, dest_group,"
                             " sort_order, prog, actual) VALUES (%s, %s, %s, %s, %s, %s, %s)", export)
+        if type_months:
+            cur.execute("SELECT DISTINCT report_month FROM rake_despatch_type WHERE report_month BETWEEN %s AND %s",
+                        (type_months[0], type_months[-1]))
+            have = {r[0] for r in cur.fetchall()}
+            type_months = [m for m in type_months if m == month or m not in have]
         for m in type_months:
             cur.execute("DELETE FROM rake_despatch_type WHERE report_month = %s", (m,))
             rows = [(m, plant, wagon, rakes) for plant, by_type in data["types"][m].items()
@@ -406,10 +418,16 @@ def save_rake_despatch(data: Dict[str, Any], source_file: Optional[str], user: O
             if rows:
                 cur.executemany("INSERT INTO rake_despatch_type (report_month, plant_code, wagon_type, rakes)"
                                 " VALUES (%s, %s, %s, %s)", rows)
-        hist = [(m, plant, rakes) for m in history_months for plant, rakes in data["history"][m].items()]
+        if history_months:
+            cur.execute("SELECT report_month, plant_code FROM rake_despatch_history"
+                        " WHERE report_month BETWEEN %s AND %s", (history_months[0], history_months[-1]))
+            have = {(r[0], r[1]) for r in cur.fetchall()}
+        hist = [(m, plant, rakes) for m in history_months for plant, rakes in data["history"][m].items()
+                if m == month or (m, plant) not in have]
         if hist:
             cur.executemany("INSERT INTO rake_despatch_history (report_month, plant_code, rakes) VALUES (%s, %s, %s)"
                             " AS new ON DUPLICATE KEY UPDATE rakes = new.rakes", hist)
+        history_months = sorted({m for m, _p, _r in hist})
         conn.commit()
     finally:
         conn.close()
@@ -422,11 +440,12 @@ def save_rake_despatch(data: Dict[str, Any], source_file: Optional[str], user: O
 def save_rake_despatch_manual(month: str, plan_avg_day: Dict[str, Optional[float]],
                               types: Dict[str, Dict[str, int]], user: Optional[str]) -> dict:
     """Manual entry for one month (Data Entry > Rake Despatch from Plants):
-    each plant's plan_avg_day position metric, the month's wagon-type rows
-    (replaced) and its page-5 history total per plant (the types summed).
-    The month's upload row is created when missing (as_on = the 1st of the
-    next month, source_file 'manual entry'); an uploaded month keeps its
-    upload row and its other position, slab and export figures.
+    each plant's iron & steel plan/day and rakes (rake_despatch_month
+    IRON_STEEL; rakes = the types summed, so page 1, 2 and 5 agree), the
+    month's wagon-type rows (replaced) and its page-5 history total per
+    plant. The month's upload row is created when missing (as_on = the 1st
+    of the next month, source_file 'manual entry'); an uploaded month keeps
+    its upload row and its other commodities, slab and export figures.
     -> {"report_month", "plants"}."""
     month = _keys.fit_month(month)
     _keys.check_month(month)
@@ -445,12 +464,20 @@ def save_rake_despatch_manual(month: str, plan_avg_day: Dict[str, Optional[float
         cur.execute("INSERT INTO rake_despatch_upload (report_month, as_on, slab_note, source_file, created_at,"
                     " created_by) VALUES (%s, %s, NULL, 'manual entry', NOW(6), %s)"
                     " ON DUPLICATE KEY UPDATE report_month = report_month", (month, as_on, user))
-        for plant, v in plan_avg_day.items():
-            cur.execute("DELETE FROM rake_despatch_position WHERE report_month = %s AND plant_code = %s"
-                        " AND metric = 'plan_avg_day'", (month, plant))
-            if v is not None:
-                cur.execute("INSERT INTO rake_despatch_position (report_month, plant_code, metric, value)"
-                            " VALUES (%s, %s, 'plan_avg_day', %s)", (month, plant, v))
+        cur.execute("SELECT plant_code, plan_per_day, rakes FROM rake_despatch_month"
+                    " WHERE report_month = %s AND commodity = 'IRON_STEEL'", (month,))
+        old = {r[0]: (r[1], r[2]) for r in cur.fetchall()}
+        for plant in sorted(set(plan_avg_day) | set(types)):
+            # A plant the entry does not mention keeps its stored plan / rakes.
+            plan = plan_avg_day[plant] if plant in plan_avg_day else old.get(plant, (None, None))[0]
+            rakes = sum(types[plant].values()) if types.get(plant) else old.get(plant, (None, None))[1]
+            if plan is None and rakes is None:
+                cur.execute("DELETE FROM rake_despatch_month WHERE report_month = %s AND plant_code = %s"
+                            " AND commodity = 'IRON_STEEL'", (month, plant))
+            else:
+                cur.execute("INSERT INTO rake_despatch_month (report_month, plant_code, commodity, plan_per_day,"
+                            " rakes) VALUES (%s, %s, 'IRON_STEEL', %s, %s) AS new ON DUPLICATE KEY UPDATE"
+                            " plan_per_day = new.plan_per_day, rakes = new.rakes", (month, plant, plan, rakes))
         cur.execute("DELETE FROM rake_despatch_type WHERE report_month = %s", (month,))
         rows = [(month, plant, wagon, rakes) for plant, by_type in types.items() for wagon, rakes in by_type.items()]
         if rows:

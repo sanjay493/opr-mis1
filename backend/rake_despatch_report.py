@@ -98,26 +98,55 @@ def _days(months):
     return sum(days_in(m) for m in months)
 
 
-def month_plan(position: dict, plant: str, month: str):
-    """Plan rakes for the month = page-1 plan avg/day x days."""
+def _plan_per_day(commodities: dict, plant: str):
+    return ((commodities.get(plant) or {}).get("IRON_STEEL") or {}).get("plan_per_day")
+
+
+def month_plan(commodities: dict, plant: str, month: str):
+    """Plan rakes for the month = page-1 iron & steel plan/day x days.
+    commodities: {plant: {commodity: {plan_per_day, rakes}}}."""
     if plant == "SAIL":
-        vals = [position.get(p, {}).get("plan_avg_day") for p in PLANTS]
+        vals = [_plan_per_day(commodities, p) for p in PLANTS]
         per_day = sum(v for v in vals if v is not None) if any(v is not None for v in vals) else None
     else:
-        per_day = position.get(plant, {}).get("plan_avg_day")
+        per_day = _plan_per_day(commodities, plant)
     return (per_day, None if per_day is None else per_day * days_in(month))
+
+
+def consistency(month_rows: list, type_rows: list, history_rows: list) -> list:
+    """Iron & steel rakes per plant and month as stored three ways: page 1
+    (rake_despatch_month IRON_STEEL rakes), page 2 (rake_despatch_type
+    summed) and page 5 (rake_despatch_history). -> [{report_month, plant,
+    page1, page2, page5, match}] for every plant-month with at least two of
+    them; match is False when they differ."""
+    got = {}
+    for r in month_rows:
+        if r["commodity"] == "IRON_STEEL" and r["rakes"] is not None:
+            got.setdefault((r["report_month"], r["plant_code"]), {})["page1"] = r["rakes"]
+    for r in type_rows:
+        d = got.setdefault((r["report_month"], r["plant_code"]), {})
+        d["page2"] = d.get("page2", 0) + r["rakes"]
+    for r in history_rows:
+        got.setdefault((r["report_month"], r["plant_code"]), {})["page5"] = r["rakes"]
+    out = []
+    for (m, p), d in sorted(got.items()):
+        vals = [d[k] for k in ("page1", "page2", "page5") if k in d]
+        if len(vals) >= 2:
+            out.append({"report_month": m, "plant": p, "page1": d.get("page1"), "page2": d.get("page2"),
+                        "page5": d.get("page5"), "match": len(set(vals)) == 1})
+    return out
 
 
 # ── insights (pure) ──────────────────────────────────────────────────────────
 
-def headline(month, totals, position, plans_by_month):
+def headline(month, totals, commodities, plans_by_month):
     """SAIL cards. plans_by_month: {month: {plant: plan rakes}} for every
     uploaded month of the FY (FYTD plan only when every month has one)."""
     start = fy_start_year(month)
     fytd = [m for m in fy_months(start) if m <= month]
     ly_fytd = [shift_year(m, -1) for m in fytd]
     actual = totals.get(month, {}).get("SAIL")
-    per_day_plan, plan = month_plan(position, "SAIL", month)
+    per_day_plan, plan = month_plan(commodities, "SAIL", month)
     ly_actual = totals.get(shift_year(month, -1), {}).get("SAIL")
     fytd_actual = _sum(totals, fytd, "SAIL")
     ly_fytd_actual = _sum(totals, ly_fytd, "SAIL")
@@ -147,7 +176,7 @@ def headline(month, totals, position, plans_by_month):
     }
 
 
-def ranking(month, totals, position):
+def ranking(month, totals, commodities):
     """Per plant: month vs plan and FYTD vs last year, worst attainment first."""
     start = fy_start_year(month)
     fytd = [m for m in fy_months(start) if m <= month]
@@ -155,7 +184,7 @@ def ranking(month, totals, position):
     rows = []
     for p in ALL:
         actual = totals.get(month, {}).get(p)
-        per_day_plan, plan = month_plan(position, p, month)
+        per_day_plan, plan = month_plan(commodities, p, month)
         att = _pct(actual, plan)
         fytd_actual, ly = _sum(totals, fytd, p), _sum(totals, ly_fytd, p)
         rows.append({
@@ -282,7 +311,7 @@ def records(month, totals):
     return out
 
 
-def run_rate(month, totals, position):
+def run_rate(month, totals, commodities):
     """Rakes/day each plant needs for the rest of the FY to match last FY's
     total (and, alternatively, to keep to this month's plan rate), against
     its FYTD and current-month pace."""
@@ -295,7 +324,7 @@ def run_rate(month, totals, position):
     for p in ALL:
         fytd_actual = _sum(totals, fytd, p)
         ly_total = _sum(totals, fy_months(start - 1), p)
-        per_day_plan, _plan = month_plan(position, p, month)
+        per_day_plan, _plan = month_plan(commodities, p, month)
         pace = fytd_actual / _days(fytd) if fytd_actual is not None else None
         month_pace = totals.get(month, {}).get(p)
         month_pace = month_pace / days_in(month) if month_pace is not None else None
@@ -408,10 +437,12 @@ def key_points(month, head, rank, mix, rec, rate, exports):
 
 # ── assembly ─────────────────────────────────────────────────────────────────
 
-def _position_map(rows):
+def _commodity_maps(rows):
+    """rake_despatch_month rows -> {month: {plant: {commodity: {plan_per_day, rakes}}}}."""
     out = {}
     for r in rows:
-        out.setdefault(r["plant_code"], {})[r["metric"]] = r["value"]
+        out.setdefault(r["report_month"], {}).setdefault(r["plant_code"], {})[r["commodity"]] = {
+            "plan_per_day": r["plan_per_day"], "rakes": r["rakes"]}
     return out
 
 
@@ -423,30 +454,36 @@ def build_report(month: str) -> dict:
     start = fy_start_year(month)
     first = fy_months(start - HISTORY_FYS + 1)[0]
     type_rows = rrake.rake_despatch_type_rows(fy_months(start - 1)[0], month)
-    totals = monthly_totals(type_rows, rrake.rake_despatch_history_rows(first, month))
-    position = _position_map(rrake.rake_despatch_position_rows(month))
+    history_rows = rrake.rake_despatch_history_rows(first, month)
+    totals = monthly_totals(type_rows, history_rows)
+    month_rows = rrake.rake_despatch_month_rows(fy_months(start - 1)[0], month)
+    by_month = _commodity_maps(month_rows)
+    commodities = by_month.get(month, {})
 
     plans_by_month = {}
     for m in fy_months(start):
         if m > month:
             break
-        pos = position if m == month else (
-            _position_map(rrake.rake_despatch_position_rows(m)) if rrake.rake_despatch_upload(m) else None)
-        if pos:
-            plans_by_month[m] = {p: month_plan(pos, p, m)[1] for p in ALL}
+        if by_month.get(m):
+            plans_by_month[m] = {p: month_plan(by_month[m], p, m)[1] for p in ALL}
 
-    head = headline(month, totals, position, plans_by_month)
-    rank = ranking(month, totals, position)
+    head = headline(month, totals, commodities, plans_by_month)
+    rank = ranking(month, totals, commodities)
     mix = wagon_mix(month, type_rows)
     rec = records(month, totals)
-    rate = run_rate(month, totals, position)
+    rate = run_rate(month, totals, commodities)
     exports = export_watch(rrake.rake_export_despatch_rows(month))
 
-    sail_position = {}
-    for metrics in position.values():
-        for k, v in metrics.items():
-            if v is not None and not k.endswith("_dmt"):
-                sail_position[k] = round(sail_position.get(k, 0) + v, 2)
+    sail = {}
+    for by_c in commodities.values():
+        for c, v in by_c.items():
+            if c.endswith("_DMT"):
+                continue
+            s = sail.setdefault(c, {"plan_per_day": None, "rakes": None})
+            for f in ("plan_per_day", "rakes"):
+                if v[f] is not None:
+                    s[f] = round((s[f] or 0) + v[f], 2)
+    fy_first = fy_months(start - 1)[0]
     fy_types = {}
     for r in type_rows:
         if r["report_month"] >= fy_months(start)[0]:
@@ -472,7 +509,9 @@ def build_report(month: str) -> dict:
         "export": exports,
         "key_points": key_points(month, head, rank, mix, rec, rate, exports),
         "source": {
-            "position": {**position, "SAIL": sail_position},
+            "commodities": {**commodities, "SAIL": sail},
+            "consistency": consistency(month_rows, type_rows,
+                                       [r for r in history_rows if r["report_month"] >= fy_first]),
             "slab": rrake.rake_slab_despatch_rows(month),
             "slab_note": upload["slab_note"],
             "types": fy_types,

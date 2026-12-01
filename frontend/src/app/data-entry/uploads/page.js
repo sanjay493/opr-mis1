@@ -1419,8 +1419,10 @@ function RakeDespatchExtractRow({ apiBase, onSuccess }) {
       if (!res.ok) throw new Error(json.detail || 'Save failed');
       setStatus({
         type: 'success',
-        text: `✓ Saved ${json.report_month}: ${json.type_months.length} month(s) of wagon-type figures and `
-          + `${json.history_months.length} month(s) of history. See Reports › Rail Logistics.`,
+        text: `✓ Saved ${json.report_month}`
+          + (json.type_months.length > 1 || json.history_months.length > 1
+            ? ` (plus ${Math.max(json.type_months.length, json.history_months.length) - 1} earlier month(s) that had nothing saved)` : '')
+          + '. See Reports › Rail Logistics.',
       });
       setPreview(null);
       setFile(null);
@@ -1500,6 +1502,17 @@ function RakeDespatchExtractRow({ apiBase, onSuccess }) {
               <div style={{ marginTop: 4 }}>Saving will ask you to confirm.</div>
             </div>
           )}
+          {preview.differences?.length > 0 && (
+            <div style={{
+              marginBottom: 8, padding: '6px 12px', borderRadius: 6, fontSize: 12,
+              background: '#eff6ff', color: '#1e3a8a', border: '1px solid #bfdbfe',
+            }}>
+              <div style={{ fontWeight: 700, marginBottom: 2 }}>
+                Earlier months differ from what is saved (not changed by this upload; check this file or correct the earlier month):
+              </div>
+              {preview.differences.map((c, i) => <div key={i}>• {c}</div>)}
+            </div>
+          )}
           {d.checks.length > 0 && (
             <div style={{
               marginBottom: 8, padding: '6px 12px', borderRadius: 6, fontSize: 12,
@@ -1519,9 +1532,9 @@ function RakeDespatchExtractRow({ apiBase, onSuccess }) {
                 <tr style={{ background: '#f8f9fa' }}>
                   <th style={{ ...labelCellStyle, fontWeight: 700, textAlign: 'left' }}>Plant</th>
                   {typeMonths.map(m => <th key={m} style={{ ...cellStyle, fontWeight: 700 }}>{m}</th>)}
+                  <th style={{ ...cellStyle, fontWeight: 700 }}>Page 1 rakes</th>
                   <th style={{ ...cellStyle, fontWeight: 700 }}>Plan/day</th>
-                  <th style={{ ...cellStyle, fontWeight: 700 }}>Avg/day</th>
-                  <th style={{ ...cellStyle, fontWeight: 700 }}>Under loading</th>
+                  <th style={{ ...cellStyle, fontWeight: 700 }}>Slag / Coke / Sinter</th>
                 </tr>
               </thead>
               <tbody>
@@ -1529,9 +1542,9 @@ function RakeDespatchExtractRow({ apiBase, onSuccess }) {
                   <tr key={p}>
                     <td style={labelCellStyle}>{p}</td>
                     {typeMonths.map(m => <td key={m} style={cellStyle}>{typeTotal(m, p)}</td>)}
-                    <td style={cellStyle}>{fmt(d.position[p]?.plan_avg_day)}</td>
-                    <td style={cellStyle}>{fmt(d.position[p]?.avg_day)}</td>
-                    <td style={cellStyle}>{fmt(d.position[p]?.under_loading)}</td>
+                    <td style={cellStyle}>{fmt(d.commodities[p]?.IRON_STEEL?.rakes)}{d.commodities[p]?.IRON_STEEL_DMT ? ` (${d.commodities[p].IRON_STEEL_DMT.rakes} DMT)` : ''}</td>
+                    <td style={cellStyle}>{fmt(d.commodities[p]?.IRON_STEEL?.plan_per_day)}</td>
+                    <td style={cellStyle}>{['SLAG', 'COKE', 'SINTER'].map(c => d.commodities[p]?.[c]?.rakes ?? '–').join(' / ')}</td>
                   </tr>
                 ))}
                 <tr>

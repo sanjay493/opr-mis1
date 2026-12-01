@@ -297,54 +297,44 @@ function ExportWatch({ rows }) {
 
 // ── source data (the PDF's own tables) ───────────────────────────────────────
 
-const POS_COLS = [
-  ['plan_avg_day', 'Plan avg/day', 2], ['empties_received', 'Empties recd (last day)', 0], ['made_over', 'Made over (last day)', 0],
-  ['cumm', 'Cumm.', 0], ['avg_day', 'Avg/day', 2], ['diff_plan', 'Diff. with plan', 2],
-  ['made_over_after_00', 'Made over after 00:00', 0], ['under_loading', 'Under loading', 0], ['empty_forecast', 'Empty forecast', 0],
-];
-const BY_COLS = ['slag', 'coke', 'sinter'];
+// Page 1 commodities: {plant: {commodity: {plan_per_day, rakes}}}.
+const COMMODITIES = [['IRON_STEEL', 'Iron & steel'], ['SLAG', 'Slag'], ['COKE', 'Coke'], ['SINTER', 'Sinter']];
 
-function SourcePosition({ src }) {
-  const pos = src.position;
-  const dmt = pos.BSP && Object.keys(pos.BSP).some((k) => k.endsWith('_dmt'));
+function SourcePosition({ src, days }) {
+  const com = src.commodities || {};
   return (
     <>
-      <h4 style={{ margin: '4px 0 6px' }}>Iron & steel — month-end position (page 1)</h4>
-      <table style={T}>
-        <thead><tr><th style={th}>Plant</th>{POS_COLS.map(([k, l]) => <th key={k} style={th}>{l}</th>)}</tr></thead>
-        <tbody>
-          {PLANTS.map((p) => (
-            <tr key={p} style={p === 'SAIL' ? sail : undefined}>
-              <td style={tdl}>{p}</td>
-              {POS_COLS.map(([k, , d]) => {
-                const v = pos[p]?.[k];
-                const sub = pos[p]?.[`${k}_dmt`];
-                return <td key={k} style={{ ...td, ...(k === 'diff_plan' ? tone(v) : {}) }}>{fmt(v, d)}{sub != null && <div style={{ fontSize: 11, color: '#64748b' }}>{fmt(sub)} DMT</div>}</td>;
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {dmt && <p style={{ fontSize: 12, color: '#64748b', margin: '4px 2px 0' }}>DMT: BSP&apos;s DMT rakes, included in its figures.</p>}
-
-      <h4 style={{ margin: '16px 0 6px' }}>Slag, coke & sinter (page 1)</h4>
+      <h4 style={{ margin: '4px 0 6px' }}>Rakes for the month and plan, by commodity (page 1)</h4>
       <table style={T}>
         <thead>
-          <tr><th style={th} rowSpan={2}>Plant</th>{BY_COLS.map((b) => <th key={b} style={th} colSpan={4}>{b.toUpperCase()}</th>)}</tr>
-          <tr>{BY_COLS.map((b) => <Fragment key={b}><th style={th}>Plan/day</th><th style={th}>On date</th><th style={th}>Cumm.</th><th style={th}>Avg/day</th></Fragment>)}</tr>
+          <tr><th style={th} rowSpan={2}>Plant</th>{COMMODITIES.map(([c, l]) => <th key={c} style={th} colSpan={4}>{l}</th>)}</tr>
+          <tr>{COMMODITIES.map(([c]) => <Fragment key={c}><th style={th}>Plan/day</th><th style={th}>Rakes</th><th style={th}>Avg/day</th><th style={th}>vs plan/day</th></Fragment>)}</tr>
         </thead>
         <tbody>
           {PLANTS.map((p) => (
             <tr key={p} style={p === 'SAIL' ? sail : undefined}>
               <td style={tdl}>{p}</td>
-              {BY_COLS.map((b) => ['plan_avg_day', 'on_date', 'cumm', 'avg_day'].map((k) => {
-                const v = pos[p]?.[`${b}_${k}`];
-                return <td key={`${b}${k}`} style={td}>{v == null ? '' : fmt(v, k.includes('day') ? 2 : 0)}</td>;
-              }))}
+              {COMMODITIES.map(([c]) => {
+                const v = com[p]?.[c];
+                const avg = v?.rakes != null ? v.rakes / days : null;
+                const diff = avg != null && v?.plan_per_day != null ? avg - v.plan_per_day : null;
+                const dmt = c === 'IRON_STEEL' ? com[p]?.IRON_STEEL_DMT?.rakes : null;
+                return (
+                  <Fragment key={c}>
+                    <td style={td}>{v?.plan_per_day == null ? '' : fmt(v.plan_per_day, 2)}</td>
+                    <td style={td}>{v?.rakes == null ? '' : fmt(v.rakes)}{dmt != null && <div style={{ fontSize: 11, color: '#64748b' }}>{fmt(dmt)} DMT</div>}</td>
+                    <td style={td}>{avg == null ? '' : fmt(avg, 2)}</td>
+                    <td style={{ ...td, ...tone(diff) }}>{diff == null ? '' : fmt(diff, 2)}</td>
+                  </Fragment>
+                );
+              })}
             </tr>
           ))}
         </tbody>
       </table>
+      <p style={{ fontSize: 12, color: '#64748b', margin: '4px 2px 0' }}>
+        Rakes = the CUMM. column at month end; Avg/day = rakes ÷ {days} days. DMT: BSP&apos;s DMT rakes, included in its iron &amp; steel figure.
+      </p>
 
       <h4 style={{ margin: '16px 0 6px' }}>Slab despatch (page 1)</h4>
       <table style={{ ...T, width: 'auto' }}>
@@ -361,6 +351,35 @@ function SourcePosition({ src }) {
         </tbody>
       </table>
       {src.slab_note && <p style={{ fontSize: 13, margin: '6px 2px 0' }}><b>Today&apos;s slab rake position:</b> {src.slab_note}</p>}
+    </>
+  );
+}
+
+// Iron & steel rakes per plant-month as stored three ways (page 1 / 2 / 5),
+// last FY and this one; the ones that differ are listed.
+function SourceCheck({ rows }) {
+  const bad = rows.filter((r) => !r.match);
+  return (
+    <>
+      <p style={{ fontSize: 13, margin: '2px 2px 8px' }}>
+        {rows.length - bad.length} of {rows.length} plant-months agree across page 1 (month rakes), page 2 (wagon types
+        summed) and page 5 (history).{bad.length > 0 && ' Where they differ, page 2 is used for the report; check the PDF, then correct the month with a fresh upload or on Enter › Rail Logistics.'}
+      </p>
+      {bad.length > 0 && (
+        <table style={{ ...T, width: 'auto' }}>
+          <thead><tr><th style={th}>Month</th><th style={th}>Plant</th><th style={th}>Page 1</th><th style={th}>Page 2</th><th style={th}>Page 5</th></tr></thead>
+          <tbody>
+            {bad.map((r) => (
+              <tr key={`${r.report_month}${r.plant}`}>
+                <td style={tdl}>{r.report_month}</td><td style={tdl}>{r.plant}</td>
+                <td style={td}>{r.page1 == null ? '–' : fmt(r.page1)}</td>
+                <td style={td}>{r.page2 == null ? '–' : fmt(r.page2)}</td>
+                <td style={td}>{r.page5 == null ? '–' : fmt(r.page5)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </>
   );
 }
@@ -498,7 +517,10 @@ export default function RakeDespatchView() {
           <WagonMix mix={data.wagon_mix} />
           <ExportWatch rows={data.export} />
           <h3 style={{ margin: '20px 0 8px', fontSize: 16 }}>Source data</h3>
-          <Collapsible title="Month-end position, slag/coke/sinter & slab" sub="report page 1"><SourcePosition src={data.source} /></Collapsible>
+          <Collapsible title={`Data check: iron & steel rakes, page 1 / 2 / 5 (${(data.source.consistency || []).filter((r) => !r.match).length} differ)`} sub="stored figures">
+            <SourceCheck rows={data.source.consistency || []} />
+          </Collapsible>
+          <Collapsible title="Rakes and plan by commodity, slab" sub="report page 1"><SourcePosition src={data.source} days={data.days_in_month} /></Collapsible>
           <Collapsible title={`Rakes by wagon type, FY ${data.fy}`} sub="report page 2"><SourceTypes d={data} /></Collapsible>
           <Collapsible title="Month-wise rakes, seven FYs" sub="report page 5 (current FY from page 2)"><SourceHistory trend={data.trend} /></Collapsible>
         </>

@@ -6,8 +6,10 @@ for the parsing and rake_despatch_report.py for the report and insights
 
 Flow (as /api/coal-co2):
   1. POST /preview — extract the PDF; returns the data, the PDF's own
-     consistency `checks`, and `changes`: stored figures this file would
-     change (a re-upload, or earlier months the file revises).
+     consistency `checks`, `changes`: the report month's stored figures this
+     file replaces (a re-upload), and `differences`: earlier months where the
+     file disagrees with what is saved. Only the report month is saved (plus
+     earlier months with nothing saved yet), so differences are for checking.
   2. POST /insert  — save the previewed data. 409 when it changes stored
      figures unless confirm_replace=true.
   3. GET /report?month=YYYY-MM — the report page's data.
@@ -46,12 +48,17 @@ def _user_email(request: Request) -> Optional[str]:
         return None
 
 
-def _changes(data: dict) -> list:
-    """Human-readable list of stored figures this upload would change."""
-    out = []
+def _changes(data: dict) -> tuple:
+    """-> (changes, differences). `changes`: stored figures of the report
+    month this upload replaces (saving asks to confirm). `differences`: earlier
+    months where the file disagrees with what is saved; those are not saved
+    (only the report month is, plus months with nothing saved yet), so the
+    list is for checking either this file or the earlier upload."""
+    changes, diffs = [], []
     month = data["report_month"]
     if rrake.rake_despatch_upload(month):
-        out.append(f"{month} has already been uploaded; its month-end position, slab and export figures are replaced.")
+        changes.append(f"{month} has already been uploaded; its page-1 commodity rakes and plan, slab, export, "
+                       "wagon-type and history figures are replaced.")
     types = data.get("types") or {}
     if types:
         stored = {}
@@ -60,18 +67,23 @@ def _changes(data: dict) -> list:
         for m in sorted(types):
             for plant, by_type in types[m].items():
                 old = stored.get(m, {}).get(plant)
-                if old is not None and old != by_type:
-                    out.append(f"{plant} {m}: wagon-type figures differ from those saved.")
+                if m != month and old is not None and old != by_type:
+                    diffs.append(f"{plant} {m} (page 2): saved {sum(old.values())} rakes "
+                                 f"({_types_txt(old)}), this file {sum(by_type.values())} ({_types_txt(by_type)}).")
     history = data.get("history") or {}
     if history:
         stored = {(r["report_month"], r["plant_code"]): r["rakes"]
                   for r in rrake.rake_despatch_history_rows(min(history), max(history))}
-        diff = [f"{p} {m} ({stored[(m, p)]} -> {v})" for m in sorted(history) for p, v in history[m].items()
-                if (m, p) in stored and stored[(m, p)] != v]
+        diff = [f"{p} {m}: saved {stored[(m, p)]}, this file {v}" for m in sorted(history) for p, v in history[m].items()
+                if m != month and (m, p) in stored and stored[(m, p)] != v]
         if diff:
-            out.append(f"Monthly history changes for {len(diff)} plant-month(s): " + ", ".join(diff[:12])
-                       + (" ..." if len(diff) > 12 else ""))
-    return out
+            diffs.append(f"Page 5 history differs for {len(diff)} plant-month(s): " + "; ".join(diff[:12])
+                         + (" ..." if len(diff) > 12 else ""))
+    return changes, diffs
+
+
+def _types_txt(by_type: dict) -> str:
+    return ", ".join(f"{w} {n}" for w, n in sorted(by_type.items()) if n)
 
 
 @router.post("/preview")
@@ -88,7 +100,7 @@ async def preview_rake_despatch(file: UploadFile = File(..., description="Despat
             "status": "preview",
             "source_file": file.filename or "",
             "data": data,
-            "changes": _changes(data),
+            **dict(zip(("changes", "differences"), _changes(data))),
         }
     except HTTPException:
         raise
@@ -108,7 +120,7 @@ async def insert_rake_despatch(payload: dict, request: Request):
     data = payload.get("data") or {}
     try:
         _validate_month(data.get("report_month", ""))
-        changes = _changes(data)
+        changes, _diffs = _changes(data)
         if changes and not payload.get("confirm_replace"):
             raise HTTPException(status_code=409, detail="This upload changes saved figures:\n- " + "\n- ".join(changes))
         saved = rrake.save_rake_despatch(data, payload.get("source_file"), _user_email(request))
@@ -148,7 +160,8 @@ def _manual(month: str) -> dict:
         types.setdefault(r["plant_code"], {})[r["wagon_type"]] = r["rakes"]
     seen = {r["wagon_type"] for r in rrake.rake_despatch_type_rows(first, month)}
     upload = rrake.rake_despatch_upload(month)
-    plan = {r["plant_code"]: r["value"] for r in rrake.rake_despatch_position_rows(month) if r["metric"] == "plan_avg_day"}
+    plan = {r["plant_code"]: r["plan_per_day"] for r in rrake.rake_despatch_month_rows(month, month)
+            if r["commodity"] == "IRON_STEEL"}
     return {"report_month": month, "plants": rake_despatch_report.PLANTS,
             "wagon_types": WAGON_TYPES + sorted(seen - set(WAGON_TYPES)),
             "source_file": upload["source_file"] if upload else None,

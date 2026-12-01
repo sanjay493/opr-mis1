@@ -23,17 +23,34 @@ def test_month_and_fy(extracted):
     assert (extracted["as_on"], extracted["report_month"], extracted["fy"]) == ("2026-11-01", "2026-10", "2026-27")
 
 
-def test_page1_position(extracted):
-    bsp = extracted["position"]["BSP"]
-    assert (bsp["plan_avg_day"], bsp["cumm"], bsp["avg_day"], bsp["diff_plan"]) == (7, 198, 6.39, -0.61)
-    # BSP's DMT sub-figures, printed under the main ones
-    assert (bsp["empties_received_dmt"], bsp["made_over_dmt"], bsp["cumm_dmt"], bsp["empty_forecast_dmt"]) == (3, 3, 107, 4)
-    rsp = extracted["position"]["RSP"]
-    assert (rsp["made_over"], rsp["made_over_after_00"], rsp["under_loading"], rsp["empty_forecast"]) == (7, 1, 3, 3)
-    assert (rsp["slag_cumm"], rsp["coke_on_date"]) == (23, 1)
-    # BSL prints no sinter cells
-    assert "sinter_cumm" not in extracted["position"]["BSL"]
-    assert set(extracted["position"]) == {"BSP", "DSP", "RSP", "BSL", "ISP"}
+def test_nov26_sample_reads():
+    """Nov'26 PDF: printed 'REPORT AS ON 31 . 11. 2026' (no such day) and its
+    page 2 / page 5 tables sit at other x positions than Oct'26's."""
+    path = find_sample("Miscellaneous/Dispatch_report_2026-11.pdf")
+    if not path:
+        pytest.skip("Nov'26 sample not found")
+    from excel_extractors.pdf_extractor_rake_despatch import extract
+    r = extract(path)
+    assert (r["as_on"], r["report_month"], r["fy"]) == ("2026-12-01", "2026-11", "2026-27")
+    c = r["commodities"]
+    assert c["BSP"]["IRON_STEEL"] == {"plan_per_day": 7.4, "rakes": 203}
+    assert c["BSP"]["IRON_STEEL_DMT"] == {"plan_per_day": None, "rakes": 100}
+    # by-product columns sit elsewhere than in Oct'26; BSP coke is 0.33/day, 10 rakes
+    assert c["BSP"]["COKE"] == {"plan_per_day": 0.33, "rakes": 10}
+    assert c["RSP"]["SLAG"] == {"plan_per_day": 1, "rakes": 25} and c["ISP"]["SINTER"]["rakes"] == 0
+    assert not any("iron & steel rakes" in x for x in r["checks"])   # pages 1, 2, 5 agree for Nov
+
+
+def test_page1_commodities(extracted):
+    c = extracted["commodities"]
+    assert c["BSP"]["IRON_STEEL"] == {"plan_per_day": 7, "rakes": 198}
+    # BSP's DMT part, printed under the main CUMM. figure
+    assert c["BSP"]["IRON_STEEL_DMT"] == {"plan_per_day": None, "rakes": 107}
+    assert c["RSP"]["SLAG"] == {"plan_per_day": 0.97, "rakes": 23} and c["RSP"]["COKE"]["rakes"] == 1
+    assert c["BSP"]["COKE"] == {"plan_per_day": 0, "rakes": 11}
+    # BSL prints no sinter cells; only BSP has a DMT part
+    assert "SINTER" not in c["BSL"] and [p for p in c if "IRON_STEEL_DMT" in c[p]] == ["BSP"]
+    assert set(c) == {"BSP", "DSP", "RSP", "BSL", "ISP"}
 
 
 def test_slab(extracted):
@@ -98,8 +115,24 @@ def _totals():
     return types, r.monthly_totals(types, hist)
 
 
-POS = {"BSP": {"plan_avg_day": 7.0}, "DSP": {"plan_avg_day": 1.5}, "RSP": {"plan_avg_day": 4.0},
-       "BSL": {"plan_avg_day": 3.5}, "ISP": {"plan_avg_day": 2.0}}
+POS = {p: {"IRON_STEEL": {"plan_per_day": v, "rakes": None}}
+       for p, v in {"BSP": 7.0, "DSP": 1.5, "RSP": 4.0, "BSL": 3.5, "ISP": 2.0}.items()}
+
+
+def test_consistency():
+    import rake_despatch_report as r
+    out = r.consistency(
+        [{"report_month": "2026-10", "plant_code": "BSP", "commodity": "IRON_STEEL", "plan_per_day": 7, "rakes": 198},
+         {"report_month": "2026-10", "plant_code": "BSP", "commodity": "SLAG", "plan_per_day": 1, "rakes": 30}],
+        [{"report_month": "2026-10", "plant_code": "BSP", "wagon_type": "BOXN", "rakes": 100},
+         {"report_month": "2026-10", "plant_code": "BSP", "wagon_type": "BOST", "rakes": 98},
+         {"report_month": "2026-05", "plant_code": "DSP", "wagon_type": "BOST", "rakes": 38}],
+        [{"report_month": "2026-10", "plant_code": "BSP", "rakes": 198},
+         {"report_month": "2026-05", "plant_code": "DSP", "rakes": 47},
+         {"report_month": "2025-05", "plant_code": "DSP", "rakes": 50}])   # one source only: not listed
+    assert out == [
+        {"report_month": "2026-05", "plant": "DSP", "page1": None, "page2": 38, "page5": 47, "match": False},
+        {"report_month": "2026-10", "plant": "BSP", "page1": 198, "page2": 198, "page5": 198, "match": True}]
 
 
 def test_monthly_totals_prefer_wagon_types():
@@ -187,17 +220,32 @@ def test_save_and_build_report(mysql_db, extracted):
     assert h["month_actual"] == 533 and h["ly_month_actual"] == 536
     assert h["month_plan"] == round(19.48 * 31, 1)
     assert h["fytd_actual"] == 3739                    # page 2 (May 489), not page 5 (535)
-    assert rep["source"]["position"]["SAIL"]["cumm"] == 533
+    assert rep["source"]["commodities"]["SAIL"]["IRON_STEEL"]["rakes"] == 533
+    assert "IRON_STEEL_DMT" not in rep["source"]["commodities"]["SAIL"]
+    bad = [(x["report_month"], x["plant"]) for x in rep["source"]["consistency"] if not x["match"]]
+    assert ("2026-05", "DSP") in bad and ("2026-10", "BSP") not in bad
     assert len(rep["key_points"]) >= 3
     assert [r["plant"] for r in rep["ranking"]][-1] == "SAIL"
     assert rep["export"][-1]["destination"] == "GRAND TOTAL" and rep["export"][-1]["actual"] == 10.0
     assert rep["trend"]["SAIL"][1]["total"] == 6579    # FY 2025-26 from page 5
 
-    # re-saving the same file changes nothing; a revised month replaces its wagon types
-    extracted2 = {**extracted, "types": {**extracted["types"], "2026-05": {"DSP": {"BOST": 47}}}}
-    rrake.save_rake_despatch(extracted2, None, None)
-    rows = rrake.rake_despatch_type_rows("2026-05", "2026-05")
-    assert [(r["plant_code"], r["wagon_type"], r["rakes"]) for r in rows] == [("DSP", "BOST", 47)]
+    # A later file only writes its report month: a revised earlier month is
+    # listed as a difference but not saved; the report month is replaced.
+    import api_rake_despatch as api
+    may = {r["plant_code"]: r["rakes"] for r in rrake.rake_despatch_type_rows("2026-05", "2026-05")
+           if r["wagon_type"] == "BOST"}
+    extracted2 = {**extracted,
+                  "types": {**extracted["types"], "2026-05": {"DSP": {"BOST": 47}}, "2026-10": {"DSP": {"BOST": 9}}},
+                  "history": {**extracted["history"], "2025-05": {**extracted["history"]["2025-05"], "BSP": 1}}}
+    changes, diffs = api._changes(extracted2)
+    assert len(changes) == 1 and "2026-10 has already been uploaded" in changes[0]
+    assert any("DSP 2026-05 (page 2)" in d for d in diffs) and any("BSP 2025-05: saved" in d for d in diffs)
+    saved = rrake.save_rake_despatch(extracted2, None, None)
+    assert (saved["type_months"], saved["history_months"]) == (["2026-10"], ["2026-10"])
+    assert {r["plant_code"]: r["rakes"] for r in rrake.rake_despatch_type_rows("2026-05", "2026-05")
+            if r["wagon_type"] == "BOST"} == may
+    assert [(r["plant_code"], r["rakes"]) for r in rrake.rake_despatch_type_rows("2026-10", "2026-10")] == [("DSP", 9)]
+    assert ("BSP", 1) not in {(r["plant_code"], r["rakes"]) for r in rrake.rake_despatch_history_rows("2025-05", "2025-05")}
 
 
 # ── manual entry ─────────────────────────────────────────────────────────────
@@ -232,13 +280,16 @@ def test_manual_entry_end_to_end(mysql_db, extracted):
     h = rake_despatch_report_build("2026-11")["headline"]
     assert h["month_actual"] == 190
 
-    # an uploaded month keeps its upload row and other position figures
+    # an uploaded month keeps its upload row and other commodity figures
     rrake.save_rake_despatch(extracted, "Dispatch_report.pdf", "a@sail.in")
     assert client.post("/api/rake-despatch/manual", json={
         "report_month": "2026-10", "plan_avg_day": {"BSP": 8}, "types": {"BSP": {"BOXN": 1}}}).status_code == 200
     assert rrake.rake_despatch_upload("2026-10")["source_file"] == "Dispatch_report.pdf"
-    pos = {(r["plant_code"], r["metric"]): r["value"] for r in rrake.rake_despatch_position_rows("2026-10")}
-    assert pos[("BSP", "plan_avg_day")] == 8 and pos[("BSP", "cumm")] == 198
+    com = {(r["plant_code"], r["commodity"]): (r["plan_per_day"], r["rakes"])
+           for r in rrake.rake_despatch_month_rows("2026-10", "2026-10")}
+    # BSP's plan and rakes follow the entry (rakes = its wagon types); its slag and other plants stay
+    assert com[("BSP", "IRON_STEEL")] == (8, 1) and com[("BSP", "SLAG")] == (1.45, 30)
+    assert com[("DSP", "IRON_STEEL")] == (1.68, 47)
 
     for bad in ({"plan_avg_day": {"XYZ": 1}}, {"plan_avg_day": {"BSP": -1}}, {"types": {"BSP": {"BOXN": 1.5}}},
                 {"types": {"BSP": {"BO XN": 1}}}, {"plan_avg_day": {"BSP": None}}, {}):
