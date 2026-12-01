@@ -1,7 +1,9 @@
 'use client';
 
-// Helpers shared by the tabs of /reports/techno (Plant-wise Monthly,
-// Dashboard, Custom Report, Verification, BF Furnace-wise).
+import e from '../entry/entryUI.module.css';
+
+// Helpers shared by the techno tabs of /reports/techno (Month & Till Month,
+// Trends, Custom Report, Verification, BF Furnace-wise).
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -120,9 +122,14 @@ export function EmptyState({ children }) {
   );
 }
 
-export function TabIntro({ children }) {
+// The tab's title + description, styled like ReportPage's intro so techno
+// tabs look like every other /reports tab.
+export function TabIntro({ title, children }) {
   return (
-    <p style={{ fontSize: '11pt', color: '#5f6368', margin: '0 0 20px' }}>{children}</p>
+    <div className={e.intro}>
+      <h2 className={e.title}>{title}</h2>
+      <p className={e.desc}>{children}</p>
+    </div>
   );
 }
 

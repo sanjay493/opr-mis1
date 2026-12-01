@@ -12,6 +12,11 @@ const loading = () => <div className={s.loading}>Loading…</div>;
 
 // One lazily-loaded report per tab id (import paths must be static).
 const VIEWS = {
+  'monthly': dynamic(() => import('../techno/TechnoMonthlyView'), { loading }),
+  'dashboard': dynamic(() => import('../techno/TechnoDashboardView'), { loading }),
+  'custom': dynamic(() => import('../techno/TechnoCustomView'), { loading }),
+  'verification': dynamic(() => import('../techno/TechnoVerificationView'), { loading }),
+  'bf-furnace': dynamic(() => import('../techno/TechnoBfFurnaceView'), { loading }),
   'production-fy': dynamic(() => import('./production-fy/View'), { loading }),
   'production-trend': dynamic(() => import('./production-trend/View'), { loading }),
   'production-query': dynamic(() => import('./production-query/View'), { loading }),

@@ -130,7 +130,6 @@ export const NAV_ITEMS = [
           { label: 'Production Reports', link: '/reports/production-analysis', subject: PROD, icon: '📊' },
           { label: 'Plan vs Actual & Mills', link: '/reports/excel', subject: PROD, icon: '📗' },
           { label: 'Techno Reports', link: '/reports/techno', subject: TECHNO, icon: '⚙️' },
-          { label: 'Blast Furnace', link: '/reports/blast-furnace', subject: TECHNO, icon: '🔥' },
           { label: 'Iron Ore Mines', link: '/reports/mines', subject: MINES, icon: '⛏️' },
           { label: 'Special Steel & IPT', link: '/reports/special-steel-ipt', subject: SSIPT, icon: '🔩' },
           { label: 'Cost of Production', link: '/reports/cost-production', subject: COST, icon: '💰' },

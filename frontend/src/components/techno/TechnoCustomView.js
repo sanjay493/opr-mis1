@@ -6,6 +6,7 @@ import {
   cell, selStyle, th, pillStyle, SegmentedToggle, ErrorBox, EmptyState, TabIntro,
   ExportButtons, downloadFile,
 } from './shared';
+import { ReportPage } from '../reports/ReportUI';
 
 const PLANTS = ['BSP', 'DSP', 'RSP', 'BSL', 'ISP', 'SAIL'];
 
@@ -202,8 +203,8 @@ export default function TechnoCustomView() {
   };
 
   return (
-    <div>
-      <TabIntro>
+    <ReportPage maxWidth={1500}>
+      <TabIntro title="Custom Techno Report">
         The 12 major techno-economic parameters (page 27) for chosen plants &amp; SAIL — Standard
         (last 3 FYs, target, YTD months, CPLY) or a custom quarter / half-year / month range. A period
         running month-by-month from April shows the reported till-month cumulative (as in the Major
@@ -525,6 +526,6 @@ export default function TechnoCustomView() {
           )}
         </>
       )}
-    </div>
+    </ReportPage>
   );
 }

@@ -5,6 +5,7 @@ import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
 import { API_BASE, MONTH_ABBR, ErrorBox, TabIntro } from './shared';
+import { ReportPage } from '../reports/ReportUI';
 
 const PLANTS = ['BSP', 'DSP', 'RSP', 'BSL', 'ISP'];
 const KEY_PARAMETERS = ['Coke Rate', 'BF Productivity', 'CDI Rate', 'Fuel Rate', 'O2 Enrichment'];
@@ -258,8 +259,8 @@ export default function TechnoDashboardView() {
   );
 
   return (
-    <div>
-      <TabIntro>
+    <ReportPage maxWidth={1500}>
+      <TabIntro title="Techno Parameter Trends">
         Month-by-month trend of any techno parameter stored in the database, for SAIL or one plant —
         as a table, a line chart per parameter, or a side-by-side plant comparison of the latest value.
       </TabIntro>
@@ -546,6 +547,6 @@ export default function TechnoDashboardView() {
           </div>
         </div>
       )}
-    </div>
+    </ReportPage>
   );
 }

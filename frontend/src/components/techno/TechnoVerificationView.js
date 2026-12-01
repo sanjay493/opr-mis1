@@ -5,6 +5,7 @@ import {
   API_BASE, FY_MONTHS, MONTH_NUM, YEARS, getDefaultPeriod, fmtNum as fmtNum3,
   cell, selStyle, th, ErrorBox, EmptyState, TabIntro, ExportButtons, downloadFile,
 } from './shared';
+import { ReportPage } from '../reports/ReportUI';
 
 const fmtNum = (v) => fmtNum3(v, 4);
 
@@ -110,8 +111,8 @@ export default function TechnoVerificationView() {
   const monthLabels = data?.month_labels || [];
 
   return (
-    <div>
-      <TabIntro>
+    <ReportPage maxWidth={1500}>
+      <TabIntro title="Techno Data Verification">
         Every MAJOR page (27) parameter, for every plant and the SAIL rollup: this FY&apos;s monthly
         actuals, the Reported till-month cumulative (as stored), and a Calculated till-month
         cumulative freshly recomputed from the monthly actuals — the same production-weighted
@@ -232,6 +233,6 @@ export default function TechnoVerificationView() {
           <EmptyState>No techno data for {reportMonth}.</EmptyState>
         )
       )}
-    </div>
+    </ReportPage>
   );
 }

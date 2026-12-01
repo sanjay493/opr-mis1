@@ -6,6 +6,7 @@ import {
   getDefaultPeriod, fmtNum as fmtNum3, cell, selStyle, th, pillStyle, SegmentedToggle,
   ErrorBox, EmptyState, TabIntro, ExportButtons, downloadFile,
 } from './shared';
+import { ReportPage } from '../reports/ReportUI';
 
 const fmtNum = (v) => fmtNum3(v, 2);
 // Production (t) and Avg. Daily Prod (TPD) come back as whole numbers.
@@ -111,8 +112,8 @@ export default function TechnoBfFurnaceView() {
   };
 
   return (
-    <div>
-      <TabIntro>
+    <ReportPage maxWidth={1500}>
+      <TabIntro title="BF Furnace-wise Parameters">
         Furnace-wise techno-economic parameters for any SAIL blast furnace — each month of a custom
         month range plus that range&apos;s cumulative (weighted average, harmonic mean, or sum,
         whichever the parameter uses, weighted by that furnace&apos;s own production during exactly
@@ -308,6 +309,6 @@ export default function TechnoBfFurnaceView() {
       {current && current.sections?.length === 0 && (
         <EmptyState>No data for the selected furnaces/parameters in this period.</EmptyState>
       )}
-    </div>
+    </ReportPage>
   );
 }

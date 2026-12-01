@@ -1,12 +1,6 @@
-import { Suspense } from 'react';
-import ReportTabs from '@/components/reports/ReportTabs';
+import { redirect } from 'next/navigation';
 
-// Grouped report page — tabs are defined in components/reports/reportGroups.js.
-// ReportTabs reads ?tab= via useSearchParams, hence the Suspense boundary.
+// The Blast Furnace reports are now tabs of /reports/techno; keep the old URL working.
 export default function Page() {
-  return (
-    <Suspense fallback={null}>
-      <ReportTabs groupId="blast-furnace" />
-    </Suspense>
-  );
+  redirect('/reports/techno?tab=bf-parameters');
 }

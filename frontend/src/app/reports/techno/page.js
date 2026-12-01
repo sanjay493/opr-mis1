@@ -1,88 +1,12 @@
-'use client';
+import { Suspense } from 'react';
+import ReportTabs from '@/components/reports/ReportTabs';
 
-import React, { Suspense, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import GlobalNavbar from '@/components/GlobalNavbar';
-import TechnoMonthlyView from '@/components/techno/TechnoMonthlyView';
-import TechnoDashboardView from '@/components/techno/TechnoDashboardView';
-import TechnoCustomView from '@/components/techno/TechnoCustomView';
-import TechnoVerificationView from '@/components/techno/TechnoVerificationView';
-import TechnoBfFurnaceView from '@/components/techno/TechnoBfFurnaceView';
-import { TECHNO_TABS as TAB_LIST } from '@/components/techno/technoTabs';
-import s from '@/components/reports/ReportTabs.module.css';
-import wb from '@/styles/wb.module.css';
-
-// One page for every techno report. The old per-report URLs
-// (/reports/techno-monthly, -dashboard, -custom, -verification, -bf-furnace)
-// redirect here with ?tab=<id>, so bookmarks keep working.
-const VIEWS = {
-  'monthly': TechnoMonthlyView,
-  'dashboard': TechnoDashboardView,
-  'custom': TechnoCustomView,
-  'verification': TechnoVerificationView,
-  'bf-furnace': TechnoBfFurnaceView,
-};
-const TECHNO_TABS = TAB_LIST.map((t) => ({ ...t, Component: VIEWS[t.id] }));
-const TAB_IDS = new Set(TECHNO_TABS.map((t) => t.id));
-
-function TechnoReports() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const requested = searchParams.get('tab');
-  const active = TAB_IDS.has(requested) ? requested : 'monthly';
-
-  // Tabs mount on first visit and then stay mounted (hidden), so switching
-  // back keeps each report's selections and loaded data.
-  const [visited, setVisited] = useState(() => new Set([active]));
-  if (!visited.has(active)) setVisited(new Set([...visited, active]));
-
-  const selectTab = (id) => {
-    router.replace(`/reports/techno?tab=${id}`, { scroll: false });
-  };
-
+// Grouped report page — tabs are defined in components/reports/reportGroups.js.
+// ReportTabs reads ?tab= via useSearchParams, hence the Suspense boundary.
+export default function Page() {
   return (
-    <>
-      <div className={s.header}>
-        <div className={s.titleRow}>
-          <h1 className={s.title}>Techno Reports</h1>
-          <p className={s.lead}>Techno-economic parameters — plant-wise monthly, trends, custom reports, verification and furnace-wise.</p>
-        </div>
-        <div className={s.tabs} role="tablist" aria-label="Techno reports">
-          {TECHNO_TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={t.id === active}
-              className={s.tab}
-              onClick={() => selectTab(t.id)}
-            >
-              <span style={{ marginRight: 6 }} aria-hidden="true">{t.icon}</span>{t.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className={wb.page}>
-        <div style={{ maxWidth: 1500, margin: '0 auto', padding: '18px 24px 32px' }}>
-          {TECHNO_TABS.filter((t) => visited.has(t.id)).map(({ id, Component }) => (
-            <div key={id} role="tabpanel" hidden={id !== active}>
-              <Component />
-            </div>
-          ))}
-        </div>
-      </div>
-    </>
-  );
-}
-
-export default function TechnoReportsPage() {
-  return (
-    <div className={s.shell}>
-      <GlobalNavbar />
-      <Suspense fallback={<div className={s.loading}>Loading…</div>}>
-        <TechnoReports />
-      </Suspense>
-    </div>
+    <Suspense fallback={null}>
+      <ReportTabs groupId="techno" />
+    </Suspense>
   );
 }

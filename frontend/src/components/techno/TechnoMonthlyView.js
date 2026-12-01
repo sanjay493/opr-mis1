@@ -5,6 +5,7 @@ import {
   API_BASE, FY_MONTHS, MONTH_NUM, YEARS, getDefaultPeriod, monthLabel, fmtNum,
   cell, selStyle, th, SegmentedToggle, ErrorBox, TabIntro, ExportButtons, downloadFile,
 } from './shared';
+import { ReportPage } from '../reports/ReportUI';
 
 const PLANTS = ['BSP', 'DSP', 'RSP', 'BSL', 'ISP', 'SAIL'];
 const MONTHS = FY_MONTHS;
@@ -243,8 +244,8 @@ export default function TechnoMonthlyView() {
   };
 
   return (
-    <div>
-      <TabIntro>
+    <ReportPage maxWidth={1500}>
+      <TabIntro title="Techno Parameters — Month & Till Month">
         {mode === 'single' ? 'For-the-month and till-the-month values' : `${METRIC_LABEL[metric]} across ${periodMonths.length || 0} month(s)`} —{' '}
         {view === 'major'
           ? 'major parameters exactly as on page 27 of the PDF report'
@@ -554,6 +555,6 @@ export default function TechnoMonthlyView() {
           </div>
         )
       )}
-    </div>
+    </ReportPage>
   );
 }
