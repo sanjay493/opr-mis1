@@ -428,7 +428,8 @@ def render_pptx(month, texts=None, layout="standard"):
 
     hl_header = f"{labels['period_hdr']} Highlights"
     if (sh := get("tbl_sail_hl")) is not None:
-        _fill_hl(sh, merged["hl_SAIL"], hl_header)
+        both = sum(ln.strip().endswith((":", ":-", ":–")) for ln in _lines(merged["hl_SAIL"])) > 1
+        _fill_hl(sh, merged["hl_SAIL"], "Highlights" if both else hl_header)
     for p in PLANTS:
         if (sh := get(f"tbl_{p}_hl")) is not None:
             _fill_hl(sh, merged[f"hl_{p}"], hl_header)

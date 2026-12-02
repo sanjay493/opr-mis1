@@ -188,12 +188,9 @@ def _fetch_cr(cur, plant, fy_label, upto):
     return [dict(zip(cols, r)) for r in rows]
 
 
-def highlight_text(cur, scope, labels):
-    fy_start, n = labels["fy_start"], labels["n"]
-
-    def months_fn(fy):
-        return bnc.fy_months(fy)[:n]
-
+def _records(cur, scope, months_fn, fy_start, prev_label):
+    """'<Item> <n> MT (Previous best <n> MT in <prev_label(fy)>)' per item
+    whose period total is an all-time best."""
     lines = []
     for label, db_item in bnc.ITEMS_FOR_PLANT.get(scope, []):
         add_conv = scope == "SAIL" and label == "Finished Steel"
@@ -201,13 +198,33 @@ def highlight_text(cur, scope, labels):
         if r:
             cur_v, prev_v, prev_fy = r
             lines.append(f"{label} {cur_v / 1000:.3f} MT (Previous best {prev_v / 1000:.3f} MT in "
-                         f"{labels['period_short']} {prev_fy}-{(prev_fy + 1) % 100:02d})")
-    if not lines:
-        return ""
+                         f"{prev_label(prev_fy)})")
+    return lines
+
+
+def highlight_text(cur, scope, labels):
+    """The till-month records and, for SAIL (slide 2's two cards) after the
+    first month of the FY, the month's own records ahead of them. Either
+    block is left out when nothing set a record."""
+    fy_start, n = labels["fy_start"], labels["n"]
     who = "SAIL achieved best ever" if scope == "SAIL" else f"{scope} achieved best"
-    rng = f"Apr-{labels['abbr']}" if labels["n"] > 1 else "Apr"
-    period = labels["period_short"] if labels["period_short"] == rng else f"{labels['period_short']} ({rng})"
-    return "\n".join([f"{who} {period} {labels['fy_label']} production for following:-"] + lines)
+    blocks = []
+    if scope == "SAIL" and n > 1:
+        def month_label(fy):
+            # the calendar year the earlier record month fell in
+            return str(fy if n <= 9 else fy + 1)
+
+        lines = _records(cur, scope, lambda fy: [bnc.fy_months(fy)[n - 1]], fy_start, month_label)
+        if lines:
+            blocks.append([f"{who} {labels['abbr']} month production for following:-"] + lines)
+
+    lines = _records(cur, scope, lambda fy: bnc.fy_months(fy)[:n], fy_start,
+                     lambda fy: f"{labels['period_short']} {fy}-{(fy + 1) % 100:02d}")
+    if lines:
+        rng = f"Apr-{labels['abbr']}" if n > 1 else "Apr"
+        period = labels["period_short"] if labels["period_short"] == rng else f"{labels['period_short']} ({rng})"
+        blocks.append([f"{who} {period} {labels['fy_label']} production for following:-"] + lines)
+    return "\n".join(ln for b in blocks for ln in b)
 
 
 def _hl_texts(cur, month, labels):
