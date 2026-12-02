@@ -11,12 +11,18 @@ import s from './ReportTabs.module.css';
 const loading = () => <div className={s.loading}>Loading…</div>;
 
 // One lazily-loaded report per tab id (import paths must be static).
+// Former tabs that are now standalone pages (Generate menu): old ?tab= links go there.
+const STANDALONE = {
+  'monthly': '/reports/techno-monthly',
+  'dashboard': '/reports/techno-dashboard',
+  'custom': '/reports/techno-custom',
+  'bf-furnace': '/reports/techno-bf-furnace',
+  'bf-parameters': '/reports/bf-parameters',
+  'bf-benchmark': '/reports/bf-benchmark',
+};
+
 const VIEWS = {
-  'monthly': dynamic(() => import('../techno/TechnoMonthlyView'), { loading }),
-  'dashboard': dynamic(() => import('../techno/TechnoDashboardView'), { loading }),
-  'custom': dynamic(() => import('../techno/TechnoCustomView'), { loading }),
   'verification': dynamic(() => import('../techno/TechnoVerificationView'), { loading }),
-  'bf-furnace': dynamic(() => import('../techno/TechnoBfFurnaceView'), { loading }),
   'production-fy': dynamic(() => import('./production-fy/View'), { loading }),
   'production-trend': dynamic(() => import('./production-trend/View'), { loading }),
   'production-query': dynamic(() => import('./production-query/View'), { loading }),
@@ -30,7 +36,6 @@ const VIEWS = {
   'mines-group-wise': dynamic(() => import('./mines-group-wise/View'), { loading }),
   'mines-performance': dynamic(() => import('./mines-performance/View'), { loading }),
   'production-cost': dynamic(() => import('./production-cost/View'), { loading }),
-  'bf-benchmark': dynamic(() => import('./bf-benchmark/View'), { loading }),
   'production-loss-analysis': dynamic(() => import('./production-loss-analysis/View'), { loading }),
   'breakdown-analysis': dynamic(() => import('./breakdown-analysis/View'), { loading }),
   'capital-repair-calendar': dynamic(() => import('./capital-repair-calendar/View'), { loading }),
@@ -52,7 +57,6 @@ const VIEWS = {
   'pmix-fy': dynamic(() => import('./pmix-fy/View'), { loading }),
   'app-actual-trend': dynamic(() => import('./app-actual-trend/View'), { loading }),
   'mills-performance': dynamic(() => import('./mills-performance/View'), { loading }),
-  'bf-parameters': dynamic(() => import('./bf-parameters/View'), { loading }),
   'production-projection': dynamic(() => import('./production-projection/View'), { loading }),
   'abp-mills': dynamic(() => import('./abp-mills/View'), { loading }),
   'parl-production-performance': dynamic(() => import('./parl-production-performance/View'), { loading }),
@@ -82,7 +86,9 @@ export default function ReportTabs({ groupId }) {
   // A ?tab= that now belongs to another group (a report moved to a different
   // page, e.g. an old /reports/production-analysis?tab=ipt-fy bookmark) is
   // sent on to that group's page.
-  const movedTo = requested && requested !== active && tabHref(requested) !== '/reports' ? tabHref(requested) : null;
+  const movedTo = requested && requested !== active
+    ? (tabHref(requested) !== '/reports' ? tabHref(requested) : STANDALONE[requested] || null)
+    : null;
   useEffect(() => {
     if (movedTo) router.replace(movedTo);
   }, [movedTo, router]);

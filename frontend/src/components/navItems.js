@@ -25,7 +25,7 @@ export const NAV_ITEMS = [
         desc: 'Upload plant Excel/PDF files, review the extracted production, techno and special steel data, then insert it. Also ABP plan upload.' },
       { label: 'Techno Upload', link: '/data-entry/techno', subject: TECHNO, icon: '🔧',
         desc: 'Upload each plant\'s techno files (Technopara, Flash PDF, OISCO, MCR, Morning Report…), preview and save; browse saved techno data.' },
-      { label: 'Operating Plan (OP) Upload', link: '/data-entry/production-techno?tab=op-plan-upload', subject: PROD, icon: '🗓️',
+      { label: 'Operating Plan (OP) Upload', link: '/data-entry/op-plan-upload', subject: PROD, icon: '🗓️',
         desc: 'Read a plant\'s monthly plan file (Excel / PDF), map it and save the month\'s Operating Plan.' },
       { label: 'Coal, CO2, Power, MoU & Rail Uploads', link: '/data-entry/uploads', subject: [ENV, RAIL], icon: '🛢️',
         desc: 'All-5-plants-at-once report uploads: coal consumption, CO2/Water/PM EPI, power, MoU plan, and the Rail Logistics rake files (Despatch Summary Report PDF, u_rakes_rmg.csv).' },
@@ -47,12 +47,34 @@ export const NAV_ITEMS = [
           // Each is a tabbed page grouping several entry forms — see
           // components/entry/entryGroups.js for the tabs of each (the hub
           // and sitemap list those tabs, so no `desc` here).
-          { label: 'Production & Plan Entry', link: '/data-entry/production-techno', subject: PROD, icon: '📊' },
+          { label: 'Production Entry', link: '/data-entry/production-techno', subject: PROD, icon: '📊' },
+          { label: 'Rail Production & Despatch (Page 18.5)', link: '/data-entry/rail-report', subject: PROD, icon: '🛤️',
+            desc: 'One financial year at a time; running Apr-to-date cumulative for the open FY.' },
           { label: 'Techno & Key Parameters', link: '/data-entry/techno-entry', subject: TECHNO, icon: '⚙️' },
           { label: 'Mines Entry', link: '/data-entry/mines', subject: MINES, icon: '⛏️' },
           { label: 'Special Steel Entry', link: '/data-entry/special-steel-entry', subject: SSIPT, icon: '🔩' },
-          { label: 'Report Commentary & Market', link: '/data-entry/commentary', subject: MARKET, icon: '📝' },
+          { label: 'Directorate Commercials Input', link: '/data-entry/commentary', subject: MARKET, icon: '📝' },
           { label: 'Reference & Records', link: '/data-entry/reference', subject: REF, icon: '📋' },
+        ]
+      },
+      {
+        groupLabel: 'RMT Plan',
+        children: [
+          { label: 'Operating Plan (OP)', link: '/data-entry/op-plan', subject: PROD, icon: '🗓️',
+            desc: 'The month\'s Operating Plan for every production unit of each plant, entered before the month starts (APP shown alongside).' },
+          { label: 'RMT Plan: Remarks & IPT', link: '/data-entry/rmt-plan', subject: PROD, icon: '📝',
+            desc: 'Remarks, coal requirement, IPT requirement / availability and stock for the RMT Production Plan report.' },
+        ]
+      },
+      {
+        groupLabel: '3SSPs',
+        children: [
+          { label: '3SSPs Performance', link: '/data-entry/special-steel-physical', subject: SSIPT, icon: '🏭',
+            desc: 'Multi-year physical performance history grid for ASP / SSP / VISP.' },
+          { label: 'Annual IPT Plan for 3SSPs', link: '/data-entry/special-steel-ipt', subject: SSIPT, icon: '📋',
+            desc: 'Annual inter-plant-transfer requirement list for the Special Steel Plants.' },
+          { label: 'Monthwise IPT Actual for 3SSPs', link: '/data-entry/special-steel-ipt-actual', subject: SSIPT, icon: '📅',
+            desc: 'Monthly IPT actuals against the requirement list, auto-filled from IPT Status.' },
         ]
       },
       {
@@ -114,10 +136,37 @@ export const NAV_ITEMS = [
   {
     label: 'Generate',
     icon: '🖨️',
-    submenu: [
-      { label: 'OMI Report (PDF)', link: '/report', subject: WHOLE, icon: '📈' },
-      { label: 'ABP', link: '/reports/abp', subject: WHOLE, icon: '🎯' },
-      { label: 'External & Routine Reports', link: '/reports/external', subject: WHOLE, icon: '📮' },
+    groups: [
+      {
+        groupLabel: 'Reports',
+        children: [
+          { label: 'OMI Report (PDF)', link: '/report', subject: WHOLE, icon: '📈' },
+          { label: 'ABP', link: '/reports/abp', subject: WHOLE, icon: '🎯' },
+          { label: 'External & Routine Reports', link: '/reports/external', subject: WHOLE, icon: '📮' },
+        ]
+      },
+      {
+        groupLabel: 'Techno',
+        children: [
+          { label: 'Month & Till Month', link: '/reports/techno-monthly', subject: TECHNO, icon: '📅',
+            desc: 'Plant-wise major techno parameters for a month (or a From–To period) with till-month, CPLY and target — as on page 27 of the PDF; Excel and PDF download.' },
+          { label: 'Parameter Trends', link: '/reports/techno-dashboard', subject: TECHNO, icon: '📈',
+            desc: 'Month-wise trend charts of selected techno parameters for one plant or all plants.' },
+          { label: 'Custom Report', link: '/reports/techno-custom', subject: TECHNO, icon: '🧩',
+            desc: 'Pick the parameters and plants to build your own techno table; Excel and PDF download.' },
+        ]
+      },
+      {
+        groupLabel: 'BFs Techno & Benchmarking',
+        children: [
+          { label: 'BF Furnace-wise', link: '/reports/techno-bf-furnace', subject: TECHNO, icon: '🔥',
+            desc: 'Furnace-wise techno parameters for any SAIL blast furnace: a month range with its cumulative, or full FYs side by side.' },
+          { label: 'BF Parameters', link: '/reports/bf-parameters', subject: TECHNO, icon: '🏭',
+            desc: 'Blast furnace parameters month-wise for the selected FY, furnace by furnace with shop and SAIL rows, past FYs, APP and Cum; Excel download.' },
+          { label: 'Large BF Benchmarking', link: '/reports/bf-benchmark', subject: TECHNO, icon: '📊',
+            desc: 'SAIL vs external large blast furnaces benchmarking.' },
+        ]
+      },
     ]
   },
   {
@@ -129,7 +178,6 @@ export const NAV_ITEMS = [
         children: [
           { label: 'Production Reports', link: '/reports/production-analysis', subject: PROD, icon: '📊' },
           { label: 'Plan vs Actual & Mills', link: '/reports/excel', subject: PROD, icon: '📗' },
-          { label: 'Techno Reports', link: '/reports/techno', subject: TECHNO, icon: '⚙️' },
           { label: 'Iron Ore Mines', link: '/reports/mines', subject: MINES, icon: '⛏️' },
           { label: 'Special Steel & IPT', link: '/reports/special-steel-ipt', subject: SSIPT, icon: '🔩' },
           { label: 'Cost of Production', link: '/reports/cost-production', subject: COST, icon: '💰' },

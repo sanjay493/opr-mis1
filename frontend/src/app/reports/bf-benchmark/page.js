@@ -1,8 +1,6 @@
-import { redirect } from 'next/navigation';
-import { tabHref } from '@/components/reports/reportGroups';
+import View from '@/components/reports/bf-benchmark/View';
 
-// This report now lives as a tab of a grouped report page
-// (components/reports/bf-benchmark/View.js); keep the old URL working.
+// Standalone page (Generate menu), not a tab of Techno Reports.
 export default function Page() {
-  redirect(tabHref('bf-benchmark'));
+  return <View />;
 }

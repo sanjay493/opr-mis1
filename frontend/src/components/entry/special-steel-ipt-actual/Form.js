@@ -94,7 +94,7 @@ function SpecialSteelIptActualInner() {
   return (
     <EntryPage
       maxWidth={1500}
-      title="Special Steel Plants — IPT Actuals Entry"
+      title="Monthwise IPT Actual for 3SSPs"
       description={<>
         Monthly actuals (’000 T) for the IPT requirement table on the Special Steel Plants Physical Performance page.
         Cells are auto-filled from the monthly IPT Status (same route, matching item); enter only what is missing or wrong.

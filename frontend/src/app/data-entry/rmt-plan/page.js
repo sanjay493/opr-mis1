@@ -1,8 +1,6 @@
-import { redirect } from 'next/navigation';
-import { tabHref } from '@/components/entry/entryGroups';
+import Form from '@/components/entry/rmt-plan/Form';
 
-// Short URL for the RMT Plan remarks / IPT tab of Production & Techno Entry
-// (components/entry/rmt-plan/Form.js).
+// Standalone page (Enter menu), not a tab of a grouped entry page.
 export default function Page() {
-  redirect(tabHref('rmt-plan'));
+  return <Form />;
 }

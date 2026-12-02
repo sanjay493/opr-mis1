@@ -129,7 +129,7 @@ function SpecialSteelGradeClubsInner() {
   return (
     <EntryPage
       maxWidth={1000}
-      title="Special Steel Grade Clubbing"
+      title="Grade Clubbing - Value Added Products"
       description="Combine near-duplicate quality grades into one report row."
     >
       <ContextBar actions={loading ? <span className={es.ctxNote}>Loading…</span> : null}>

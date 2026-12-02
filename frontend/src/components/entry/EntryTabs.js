@@ -9,15 +9,15 @@ import { EmbeddedContext } from '@/components/EmbeddedContext';
 import { groupById, tabHref } from './entryGroups';
 import s from './EntryTabs.module.css';
 
+const STANDALONE = new Set(['op-plan', 'op-plan-upload', 'rmt-plan', 'rail-report',
+  'special-steel-physical', 'special-steel-ipt', 'special-steel-ipt-actual']);
+
 const loading = () => <div className={s.loading}>Loading…</div>;
 
 // One lazily-loaded form per tab id (import paths must be static).
 const FORMS = {
   'production': dynamic(() => import('./production/Form'), { loading }),
   'production-range': dynamic(() => import('./production-range/Form'), { loading }),
-  'op-plan': dynamic(() => import('./op-plan/Form'), { loading }),
-  'op-plan-upload': dynamic(() => import('./op-plan-upload/Form'), { loading }),
-  'rmt-plan': dynamic(() => import('./rmt-plan/Form'), { loading }),
   'techno-manual': dynamic(() => import('./techno-manual/Form'), { loading }),
   'techno-correction': dynamic(() => import('./techno-correction/Form'), { loading }),
   'bf-large-snapshot': dynamic(() => import('./bf-large-snapshot/Form'), { loading }),
@@ -28,14 +28,9 @@ const FORMS = {
   'mines-sales-booking': dynamic(() => import('./mines-sales-booking/Form'), { loading }),
   'special-steel': dynamic(() => import('./special-steel/Form'), { loading }),
   'special-steel-grade-clubs': dynamic(() => import('./special-steel-grade-clubs/Form'), { loading }),
-  'special-steel-physical': dynamic(() => import('./special-steel-physical/Form'), { loading }),
-  'special-steel-ipt': dynamic(() => import('./special-steel-ipt/Form'), { loading }),
-  'special-steel-ipt-actual': dynamic(() => import('./special-steel-ipt-actual/Form'), { loading }),
-  'key-highlights': dynamic(() => import('./key-highlights/Form'), { loading }),
   'steel-sales-highlights': dynamic(() => import('./steel-sales-highlights/Form'), { loading }),
   'market-intel': dynamic(() => import('./market-intel/Form'), { loading }),
   'bf-benchmark': dynamic(() => import('./bf-benchmark/Form'), { loading }),
-  'rail-report': dynamic(() => import('./rail-report/Form'), { loading }),
   'rail-loading': dynamic(() => import('./rail-loading/Form'), { loading }),
   'iron-ore-rakes': dynamic(() => import('./iron-ore-rakes/Form'), { loading }),
   'rake-despatch': dynamic(() => import('./rake-despatch/Form'), { loading }),
@@ -64,7 +59,11 @@ export default function EntryTabs({ groupId }) {
   // A ?tab= that now belongs to another group (a form moved to a different
   // page, e.g. an old /data-entry/production-techno?tab=techno-manual link)
   // is sent on to that group's page.
-  const movedTo = requested && requested !== active && tabHref(requested) !== '/data-entry' ? tabHref(requested) : null;
+  // Tabs that became standalone pages go to /data-entry/<id>.
+  const movedTo = requested && requested !== active
+    ? (tabHref(requested) !== '/data-entry' ? tabHref(requested)
+      : STANDALONE.has(requested) ? `/data-entry/${requested}` : null)
+    : null;
   useEffect(() => {
     if (movedTo) router.replace(movedTo);
   }, [movedTo, router]);

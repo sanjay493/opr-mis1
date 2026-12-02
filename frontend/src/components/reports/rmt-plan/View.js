@@ -213,8 +213,8 @@ export default function RmtPlanView() {
         <>
           <a href={`${API}/api/rmt-plan/pdf?${qs}`} className={`${wb.btn} ${wb.btnSm} ${wb.btnPrimary}`} download title="A4 landscape, three pages">⬇ Download PDF</a>
           <a href={`${API}/api/rmt-plan/xlsx?${qs}`} className={`${wb.btn} ${wb.btnSm}`} download title="The PDF's pages, one sheet each">⬇ Download Excel</a>
-          <Link href="/data-entry/production-techno?tab=rmt-plan" className={`${wb.btn} ${wb.btnSm}`}>Enter remarks / IPT</Link>
-          <Link href="/data-entry/production-techno?tab=op-plan" className={`${wb.btn} ${wb.btnSm}`}>Enter OP</Link>
+          <Link href="/data-entry/rmt-plan" className={`${wb.btn} ${wb.btnSm}`}>Enter remarks / IPT</Link>
+          <Link href="/data-entry/op-plan" className={`${wb.btn} ${wb.btnSm}`}>Enter OP</Link>
         </>
       )}
     >

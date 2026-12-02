@@ -109,7 +109,7 @@ export default function OpComparisonView() {
              title="SAIL sheet plus one sheet per plant, for the selected month and period">
             ⬇ Download Excel
           </a>
-          <Link href="/data-entry/production-techno?tab=op-plan" className={`${wb.btn} ${wb.btnSm}`}>Enter OP</Link>
+          <Link href="/data-entry/op-plan" className={`${wb.btn} ${wb.btnSm}`}>Enter OP</Link>
         </>
       )}
     >

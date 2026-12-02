@@ -28,16 +28,10 @@ export const REPORT_GROUPS = [
     id: 'techno',
     route: '/reports/techno',
     title: 'Techno Reports',
-    description: 'Techno-economic parameters: month and till month, trends, custom reports, verification, and blast furnace furnace-wise parameters and benchmarking.',
+    description: 'Techno data verification. The techno and BF reports are their own pages under Generate.',
     icon: '⚙️',
     tabs: [
-      { id: 'monthly', label: 'Month & Till Month', description: 'Plant-wise major techno parameters for a month (or a From–To period) with till-month, CPLY and target — as on page 27 of the PDF; Excel and PDF download.' },
-      { id: 'dashboard', label: 'Parameter Trends', description: 'Month-wise trend charts of selected techno parameters for one plant or all plants.' },
-      { id: 'custom', label: 'Custom Report', description: 'Pick the parameters and plants to build your own techno table; Excel and PDF download.' },
       { id: 'verification', label: 'Data Verification', description: 'Check a month of techno data: missing and out-of-range values per plant.' },
-      { id: 'bf-furnace', label: 'BF Furnace-wise', description: 'Furnace-wise techno parameters for any SAIL blast furnace: a month range with its cumulative, or full FYs side by side.' },
-      { id: 'bf-parameters', label: 'BF Parameters', description: 'Blast furnace parameters month-wise for the selected FY, furnace by furnace with shop and SAIL rows, past FYs, APP and Cum; Excel download.' },
-      { id: 'bf-benchmark', label: 'Large BF Benchmarking', description: 'SAIL vs external large blast furnaces benchmarking.' },
     ],
   },
   {

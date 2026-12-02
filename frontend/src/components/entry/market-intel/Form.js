@@ -72,7 +72,7 @@ function MarketIntelEntryInner() {
   return (
     <EntryPage
       maxWidth={1100}
-      title="Market Intelligence Entry (Pages 2.41 / 2.42)"
+      title="Price Movement & India Macro Economic Indicators"
       description={<>
         One month at a time — this month&rsquo;s BigMint price series (USD/T) and India macro-economic figures.
         The report itself shows a rolling 12-month window for prices and a 13-month window (lagged one month,

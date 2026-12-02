@@ -120,7 +120,7 @@ function SteelSalesHighlightsInner() {
   return (
     <EntryPage
       maxWidth={900}
-      title="Steel Sales Performance — Manual Entry"
+      title="Commercial's Highlights"
       description={<>
         Report-month and Apr-to-report-month (YTD) Key Performance Parameter bullets for the{' '}
         <a href="/report">Steel Sales Performance</a>{' '}report page. These are a

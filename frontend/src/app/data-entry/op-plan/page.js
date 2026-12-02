@@ -1,8 +1,6 @@
-import { redirect } from 'next/navigation';
-import { tabHref } from '@/components/entry/entryGroups';
+import Form from '@/components/entry/op-plan/Form';
 
-// Short URL for the Operating Plan tab of Production & Techno Entry
-// (components/entry/op-plan/Form.js).
+// Standalone page (Enter menu), not a tab of a grouped entry page.
 export default function Page() {
-  redirect(tabHref('op-plan'));
+  return <Form />;
 }

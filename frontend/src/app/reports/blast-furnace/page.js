@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 
-// The Blast Furnace reports are now tabs of /reports/techno; keep the old URL working.
+// Old URL of the Blast Furnace reports; BF Parameters is now its own page.
 export default function Page() {
-  redirect('/reports/techno?tab=bf-parameters');
+  redirect('/reports/bf-parameters');
 }

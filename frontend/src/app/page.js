@@ -340,7 +340,7 @@ export default function HomePage() {
                     <h2 className={s.cardTitle}>Techno-economic efficiency</h2>
                     <p className={s.cardSub}>FY-to-date coal to hot metal, fuel rate, specific energy and CO₂ — 5 plants</p>
                   </div>
-                  <Link href="/reports/techno" className={s.cardLink}>Techno reports →</Link>
+                  <Link href="/reports/techno-monthly" className={s.cardLink}>Techno reports →</Link>
                 </div>
                 <TechnoPerformanceCharts />
               </section>

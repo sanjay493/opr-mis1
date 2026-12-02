@@ -1,8 +1,6 @@
-import { redirect } from 'next/navigation';
-import { tabHref } from '@/components/entry/entryGroups';
+import Form from '@/components/entry/rail-report/Form';
 
-// This form now lives as a tab of a grouped entry page
-// (components/entry/rail-report/Form.js); keep the old URL working.
+// Standalone page (Enter menu), not a tab of a grouped entry page.
 export default function Page() {
-  redirect(tabHref('rail-report'));
+  return <Form />;
 }

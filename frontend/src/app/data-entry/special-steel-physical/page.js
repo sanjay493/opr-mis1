@@ -1,8 +1,6 @@
-import { redirect } from 'next/navigation';
-import { tabHref } from '@/components/entry/entryGroups';
+import Form from '@/components/entry/special-steel-physical/Form';
 
-// This form now lives as a tab of a grouped entry page
-// (components/entry/special-steel-physical/Form.js); keep the old URL working.
+// Standalone page (Enter menu > 3SSPs), not a tab of a grouped entry page.
 export default function Page() {
-  redirect(tabHref('special-steel-physical'));
+  return <Form />;
 }

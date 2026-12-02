@@ -122,7 +122,7 @@ function OpPlanUploadInner() {
   return (
     <EntryPage
       title="Operating Plan (OP) — Upload"
-      description={<>Upload a plant&apos;s monthly plan file (Excel, or a PDF with text) to read its OP figures. Each line is mapped to a production item and checked against the item&apos;s APP; review, correct and save. Saved values appear on the <Link href="/data-entry/production-techno?tab=op-plan">Operating Plan (OP)</Link> tab. A photo or scanned plan has no text: enter it there by hand.</>}
+      description={<>Upload a plant&apos;s monthly plan file (Excel, or a PDF with text) to read its OP figures. Each line is mapped to a production item and checked against the item&apos;s APP; review, correct and save. Saved values appear on the <Link href="/data-entry/op-plan">Operating Plan (OP)</Link> page. A photo or scanned plan has no text: enter it there by hand.</>}
     >
       <ContextBar actions={result && (
         <SaveButton dirty={chosen.length > 0} saving={saving} onClick={save}>
@@ -227,7 +227,7 @@ function OpPlanUploadInner() {
       )}
       {result && missing.length > 0 && (
         <p className={wb.muted} style={{ fontSize: 12 }}>
-          Items with no line in this file: {missing.map((i) => i.item_name).join(', ')}. Enter them on the Operating Plan (OP) tab if needed.
+          Items with no line in this file: {missing.map((i) => i.item_name).join(', ')}. Enter them on the Operating Plan (OP) page if needed.
         </p>
       )}
     </EntryPage>

@@ -10,7 +10,7 @@ const API = process.env.NEXT_PUBLIC_API_URL || '';
 function SpecialSteelEntryPageInner() {
   return (
     <EntryPage
-      title="Special Steel — Manual Entry"
+      title="Value Added Products"
       description="ISP entry & corrections — other plants are auto-extracted from uploaded files."
     >
       <SpecialSteelManualEntry apiBase={API} defaultPlant="ISP" />

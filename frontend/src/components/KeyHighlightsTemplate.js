@@ -3,7 +3,7 @@ import React from 'react';
 // Mirrors backend/page_templates/key_highlights.html section-for-section —
 // see page_key_highlights.py for the data shape. The three narrative
 // sections (achievements/shortfalls/focus_areas) are editor-entered, not
-// computed — see /data-entry/key-highlights.
+// computed (their entry form was removed; data comes from the key_highlights API).
 const C = {
   textPrimary: '#0f172a',
   textSecondary: '#475569',

@@ -1,6 +1,6 @@
-import { redirect } from 'next/navigation';
+import View from '@/components/techno/TechnoDashboardView';
 
-// Merged into the tabbed /reports/techno page — kept so old links still work.
+// Standalone page (Generate menu), not a tab of Techno Reports.
 export default function Page() {
-  redirect('/reports/techno?tab=dashboard');
+  return <View />;
 }

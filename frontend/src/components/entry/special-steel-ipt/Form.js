@@ -130,7 +130,7 @@ function SpecialSteelIptEntryInner() {
   return (
     <EntryPage
       maxWidth={1000}
-      title="Special Steel Plants — IPT Requirement Entry"
+      title="Annual IPT Plan for 3SSPs"
       description={<>
         Annual inter-plant-transfer requirement list for the Special Steel Plants Physical Performance report.
         Plan is in ’000 T. Distinct from the monthly IPT Status.

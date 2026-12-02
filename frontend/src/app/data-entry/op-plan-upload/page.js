@@ -1,8 +1,6 @@
-import { redirect } from 'next/navigation';
-import { tabHref } from '@/components/entry/entryGroups';
+import OpPlanUploadForm from '@/components/entry/op-plan-upload/Form';
 
-// Short URL for the OP Upload tab of Production & Techno Entry
-// (components/entry/op-plan-upload/Form.js).
+// Standalone page (Upload menu), not a tab of Production & Plan Entry.
 export default function Page() {
-  redirect(tabHref('op-plan-upload'));
+  return <OpPlanUploadForm />;
 }

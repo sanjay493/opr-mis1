@@ -90,7 +90,7 @@ function SpecialSteelPhysicalEntryInner() {
   return (
     <EntryPage
       maxWidth={1700}
-      title="Special Steel Plants — Physical Performance Entry"
+      title="3SSPs Performance"
       description={<>
         Multi-year history grid (ASP / SSP / VISP), values in ’000 T. Seeded from the source workbook —
         edit to correct or extend. “APP / Actual” are for the previous FY, “ABP” for the selected FY.
