@@ -11,6 +11,8 @@ Endpoints:
                                           or from/to YYYY-MM-DD range)
   POST   /api/worklog/add              – create an entry
   POST   /api/worklog/{id}/update      – edit an entry's fields
+  GET    /api/worklog/skips?month=     – job labels marked "not required" that month
+  POST   /api/worklog/skip / unskip    – mark / unmark one {month, job_label}
   POST   /api/worklog/{id}/delete      – hard delete (POST, not DELETE verb —
                                           this app's CORS middleware only allows
                                           GET/POST, matching every other router)
@@ -152,6 +154,58 @@ async def update_entry(entry_id: int, body: EntryUpdateRequest):
         conn.close()
     _activity_context.record(f"daily_work_log/{entry_id}", old, new)
     return {"status": "ok", "id": entry_id}
+
+
+# ── "Not required" jobs of a month (To-Do page, Likely This Month tab) ──────
+
+class SkipRequest(BaseModel):
+    month: str             # YYYY-MM
+    job_label: str
+
+
+def _validate_skip(body: SkipRequest):
+    if not _MONTH_RE.match(body.month or ""):
+        raise HTTPException(400, "month must be YYYY-MM, e.g. '2026-07'")
+    if not body.job_label.strip():
+        raise HTTPException(400, "job_label is required")
+
+
+@router.get("/skips")
+async def list_skips(month: str = Query(..., description="YYYY-MM")):
+    if not _MONTH_RE.match(month):
+        raise HTTPException(400, "month must be YYYY-MM, e.g. '2026-07'")
+    conn = dbengine.connect()
+    try:
+        labels = rop.worklog_skip_rows(conn, month)
+    finally:
+        conn.close()
+    return {"month": month, "job_labels": labels}
+
+
+@router.post("/skip")
+async def add_skip(body: SkipRequest):
+    _validate_skip(body)
+    conn = dbengine.connect()
+    try:
+        rop.insert_worklog_skip(conn, body.month, body.job_label, datetime.now().isoformat())
+        conn.commit()
+    finally:
+        conn.close()
+    _activity_context.record(f"worklog_job_skip/{body.month}", None, body.model_dump())
+    return {"status": "ok"}
+
+
+@router.post("/unskip")
+async def remove_skip(body: SkipRequest):
+    _validate_skip(body)
+    conn = dbengine.connect()
+    try:
+        rop.delete_worklog_skip(conn, body.month, body.job_label)
+        conn.commit()
+    finally:
+        conn.close()
+    _activity_context.record(f"worklog_job_skip/{body.month}", body.model_dump(), None)
+    return {"status": "ok"}
 
 
 @router.post("/{entry_id}/delete")

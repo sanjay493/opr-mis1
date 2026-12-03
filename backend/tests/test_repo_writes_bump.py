@@ -22,7 +22,8 @@ def repo_sources():
 WRITE_RE = re.compile(r"^\s*(INSERT|UPDATE|DELETE|REPLACE)\b")
 
 # (module, function) -> reason. Tables: users, allowed_emails, otp_codes,
-# activity_log, page_visits, admin_notifications, todo_jobs, daily_work_log.
+# activity_log, page_visits, admin_notifications, todo_jobs, daily_work_log,
+# worklog_job_skip.
 EXEMPT = {
     ("ops", "log_page_visit"): "page_visits",
     ("ops", "_add_admin_notification"): "admin_notifications",
@@ -47,6 +48,8 @@ EXEMPT = {
     ("ops", "insert_worklog_entry"): "daily_work_log",
     ("ops", "update_worklog_entry"): "daily_work_log",
     ("ops", "delete_worklog_entry"): "daily_work_log",
+    ("ops", "insert_worklog_skip"): "worklog_job_skip",
+    ("ops", "delete_worklog_skip"): "worklog_job_skip",
     ("version", "bump"): "the bump itself",
     ("version", "set_fresh"): "the post-restore reset",
 }

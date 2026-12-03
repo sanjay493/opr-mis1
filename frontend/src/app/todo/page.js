@@ -7,7 +7,7 @@ import Link from 'next/link';
 import GlobalNavbar from '@/components/GlobalNavbar';
 import wb from '@/styles/wb.module.css';
 import s from './todo.module.css';
-import { likelyJobs } from '@/lib/worklogPatterns';
+import { likelyJobs, daysLate } from '@/lib/worklogPatterns';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -301,23 +301,65 @@ export default function TodoPage() {
 }
 
 // ── Likely this month ─────────────────────────────────────────────────────
-// Jobs the Daily Work Log suggests are due this month (lib/worklogPatterns):
-// recurring in past months ("likely") or done last month ("possible").
+// Jobs the Daily Work Log suggests are due this month (lib/worklogPatterns),
+// guessed from every past log entry. "Done on" logs the job again under the
+// date given; "Not required" is kept per month (/api/worklog/skip).
 function LikelyThisMonth() {
   const [entries, setEntries] = useState(null);
+  const [skips, setSkips] = useState([]);
+  const [doneOn, setDoneOn] = useState({});     // label -> 'YYYY-MM-DD' being entered
+  const [busy, setBusy] = useState(null);       // label being saved
   const [error, setError] = useState(null);
+  const [reload, setReload] = useState(0);
   const today = todayISO();
   const month = today.slice(0, 7);
 
   useEffect(() => {
-    fetch(`${API_BASE}/api/worklog/list`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((j) => setEntries(j.entries || []))
+    const get = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))));
+    Promise.all([get(`${API_BASE}/api/worklog/list`), get(`${API_BASE}/api/worklog/skips?month=${month}`)])
+      .then(([w, s]) => { setEntries(w.entries || []); setSkips(s.job_labels || []); })
       .catch((err) => setError(err.message || 'Failed to load the work log'));
-  }, []);
+  }, [month, reload]);
 
-  const jobs = useMemo(() => (entries ? likelyJobs(entries, month) : []), [entries, month]);
+  const jobs = useMemo(() => {
+    if (!entries) return [];
+    const list = likelyJobs(entries, month).map((j) => ({ ...j, skipped: skips.includes(j.label) }));
+    return [...list.filter((j) => !j.skipped), ...list.filter((j) => j.skipped)];
+  }, [entries, skips, month]);
   const [y, m] = month.split('-').map(Number);
+
+  const post = async (url, body, label) => {
+    setBusy(label);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE}${url}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof json.detail === 'string' ? json.detail : `HTTP ${res.status}`);
+      setReload((n) => n + 1);
+    } catch (err) {
+      setError(err.message || 'Failed to save');
+    } finally {
+      setBusy(null);
+    }
+  };
+  const markDone = (j) => post('/api/worklog/add',
+    { work_date: doneOn[j.label], description: j.label, remarks: 'Logged from To-Do: Likely This Month' }, j.label);
+  const setSkip = (j, on) => post(on ? '/api/worklog/skip' : '/api/worklog/unskip', { month, job_label: j.label }, j.label);
+
+  const status = (j) => {
+    if (j.doneDate) {
+      const late = daysLate(j.expectedDate, j.doneDate);
+      return late <= 0
+        ? <span className={`${wb.badge} ${wb.badgeGreen}`}>completed on time</span>
+        : <span className={`${wb.badge} ${wb.badgeAmber}`}>completed after {late} day{late === 1 ? '' : 's'}</span>;
+    }
+    if (j.skipped) return <span className={`${wb.badge} ${wb.badgeGrey}`}>not required</span>;
+    return j.expectedDate < today
+      ? <span className={`${wb.badge} ${wb.badgeRed}`}>expected date passed</span>
+      : <span className={`${wb.badge} ${wb.badgeGrey}`}>upcoming</span>;
+  };
 
   return (
     <div className={wb.panel}>
@@ -326,31 +368,48 @@ function LikelyThisMonth() {
       </div>
       <div className={wb.panelBody}>
         <p className={wb.muted} style={{ marginTop: 0, fontSize: 13 }}>
-          Guessed from the <Link href="/worklog">Daily Work Log</Link>: work that recurred in past months
-          (<b>likely</b>) or was done last month (<b>possible</b>), expected around the same day of the month.
-          A job is marked done once similar work is logged this month.
+          Guessed from every entry of the <Link href="/worklog">Daily Work Log</Link>: work seen in 2 or more
+          months is <b>likely</b>, work seen once is <b>possible</b>; expected around the same day of the month.
+          Enter <b>Done on</b> to log the job again under that date, or tick <b>Not required</b> for this month.
         </p>
         {error && <div role="alert" className={`${wb.alert} ${wb.alertError}`}>{error}</div>}
         {!entries && !error && <span className={wb.muted}>Loading…</span>}
-        {entries && jobs.length === 0 && <div className={wb.empty}>No recurring work found in the log yet.</div>}
+        {entries && jobs.length === 0 && <div className={wb.empty}>No past work found in the log yet.</div>}
         {jobs.length > 0 && (
-          <table className={wb.table} style={{ width: '100%' }}>
+          <table className={wb.table}>
             <thead>
-              <tr><th>Expected</th><th>Job (last time)</th><th>Seen in</th><th>Confidence</th><th>Status</th></tr>
+              <tr>
+                <th>Expected</th><th>Job (last time)</th><th>Seen in</th><th>Confidence</th>
+                <th>Done on</th><th>Status</th><th>Not required</th>
+              </tr>
             </thead>
             <tbody>
               {jobs.map((j) => (
-                <tr key={j.label + j.lastDate}>
+                <tr key={j.label + j.lastDate} style={j.skipped ? { opacity: 0.55 } : undefined}>
                   <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(j.expectedDate)}</td>
                   <td>{j.label}<div className={wb.muted} style={{ fontSize: 12 }}>last done {fmtDate(j.lastDate)}</div></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{j.months.map((ym) => `${MONTH_NAMES[Number(ym.slice(5)) - 1].slice(0, 3)} '${ym.slice(2, 4)}`).join(', ')}</td>
                   <td><span className={`${wb.badge} ${j.confidence === 'likely' ? wb.badgeBlue : wb.badgeGrey}`}>{j.confidence}</span></td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    {j.doneDate
-                      ? <span className={`${wb.badge} ${wb.badgeGreen}`}>done {fmtDate(j.doneDate)}</span>
-                      : j.expectedDate < today
-                        ? <span className={`${wb.badge} ${wb.badgeAmber}`}>expected date passed</span>
-                        : <span className={`${wb.badge} ${wb.badgeGrey}`}>upcoming</span>}
+                    {j.doneDate ? fmtDate(j.doneDate) : !j.skipped && (
+                      <span style={{ display: 'flex', gap: 6 }}>
+                        <input type="date" className={wb.input} style={{ width: 150 }} aria-label={`Done on, ${j.label}`}
+                               min={`${month}-01`} max={today} value={doneOn[j.label] || ''}
+                               onChange={(ev) => setDoneOn((d) => ({ ...d, [j.label]: ev.target.value }))} />
+                        <button type="button" className={`${wb.btn} ${wb.btnPrimary} ${wb.btnSm}`}
+                                disabled={!doneOn[j.label] || busy === j.label} onClick={() => markDone(j)}>
+                          {busy === j.label ? 'Saving…' : 'Save'}
+                        </button>
+                      </span>
+                    )}
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{status(j)}</td>
+                  <td style={{ textAlign: 'center' }}>
+                    {!j.doneDate && (
+                      <input type="checkbox" checked={j.skipped} disabled={busy === j.label}
+                             aria-label={`Not required this month, ${j.label}`}
+                             onChange={(ev) => setSkip(j, ev.target.checked)} />
+                    )}
                   </td>
                 </tr>
               ))}

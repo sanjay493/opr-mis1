@@ -192,7 +192,7 @@ contain SQL (guard test `tests/test_repo_boundary.py`).
 | `repo/breakdown.py` | `breakdown`, `capital_repair`, `plant_unit` |
 | `repo/misc.py` | `power_monthly`, `pdf_item_alias`, `macro_indicator_monthly`, `market_price_monthly`, `steel_sector_performance`, `rail_prod_despatch`, `bf_benchmark_external_bf`, `bf_benchmark_external_data`, `bf_benchmark_sail_meta`, `major_unit_daily_record`, `ready_reckoner_page`, `cover_photo`, `report_cover_setting`, `unique_activity`, `unique_activity_tag`, `rmt_month`, `rmt_plan_note`, `rmt_ipt_row`, `rmt_stock_row` (RMT Production Plan manual rows) |
 | `repo/pages.py` | `page_config` |
-| `repo/ops.py` | `app_user`, `allowed_email`, `otp_code`, `activity_log`, `page_visit`, `admin_notification`, `extraction_log`, `todo_job`, `daily_work_log`, `data_version` |
+| `repo/ops.py` | `app_user`, `allowed_email`, `otp_code`, `activity_log`, `page_visit`, `admin_notification`, `extraction_log`, `todo_job`, `daily_work_log`, `worklog_job_skip`, `data_version` |
 | `repo/version.py`, `repo/conn.py`, `repo/_keys.py`, `repo/v2codec.py` | the write counter, connections, key resolution (`ensure_plant`, `check_month`), and the techno / timestamp codecs |
 
 ### 4.2 Production, plan and capacity
@@ -308,7 +308,7 @@ Read by `page_capital_repair.py` (36-40), `api_breakdown.py`, `api_bf_benchmark.
 | `allowed_email`, `otp_code` | registration whitelist, one-time codes | `/admin/users`, `api_auth.py` |
 | `activity_log` | every gated insert / update / delete (who / when / what) | `main.py` middleware (`activity_context.py`) |
 | `extraction_log` | upload audit; `plant_name` and `report_month` are free values, not FKs | every extractor upload |
-| `page_visit`, `admin_notification`, `todo_job`, `daily_work_log` | usage log, admin alerts, To-Do items, daily work log | middleware, `api_todo.py`, `api_worklog.py` |
+| `page_visit`, `admin_notification`, `todo_job`, `daily_work_log`, `worklog_job_skip` | usage log, admin alerts, To-Do items, daily work log, work-log jobs marked not required for a month | middleware, `api_todo.py`, `api_worklog.py` |
 | `data_version` | one-row write counter that keys the page cache | every `repo` write |
 
 Write-route to module gate mapping (which `role='editor'` users may hit which

@@ -1559,6 +1559,19 @@ CREATE TABLE daily_work_log (
     PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- Jobs guessed from the work log that the user marked "not required" for a
+-- month (To-Do page, Likely This Month tab; api_worklog.py). job_key is the
+-- SHA-256 hex of job_label (the job's last wording), so a long label can key.
+CREATE TABLE worklog_job_skip (
+    report_month CHAR(7)     NOT NULL,
+    job_key      CHAR(64)    NOT NULL,
+    job_label    TEXT        NOT NULL,
+    created_at   DATETIME(6) NOT NULL,
+    -- repo.ops.worklog_skip_rows (a few rows per month)
+    PRIMARY KEY (report_month, job_key),
+    CONSTRAINT fk_worklog_job_skip_month FOREIGN KEY (report_month) REFERENCES cal_month (report_month)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- The write counter of Task 4 (backend/repo/version.py): one row, id = 1, bumped
 -- by every repository write. Page caches key on it.
 CREATE TABLE data_version (

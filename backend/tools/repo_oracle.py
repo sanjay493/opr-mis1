@@ -151,7 +151,7 @@ WRITE_FUNCTIONS = {
              "update_external_bf", "update_external_bf_data", "upsert_bf_sail_meta", "upsert_power_value",
              "save_rmt_plan_manual", "save_unique_activity", "upsert_ready_reckoner_master", "upsert_steel_sector_performance"),
     "ops": ("add_admin_notification", "complete_todo_job", "delete_allowed_email", "delete_todo_job",
-            "delete_user", "delete_worklog_entry", "insert_todo_job", "insert_user", "insert_worklog_entry",
+            "delete_user", "delete_worklog_entry", "delete_worklog_skip", "insert_todo_job", "insert_user", "insert_worklog_entry", "insert_worklog_skip",
             "log_activity", "log_extraction", "log_page_visit", "otp_insert", "otp_invalidate_unused",
             "otp_mark_used", "reopen_todo_job", "set_allowed_email_barred", "set_user_permissions",
             "set_user_role", "update_password", "update_todo_job", "update_user_fields",

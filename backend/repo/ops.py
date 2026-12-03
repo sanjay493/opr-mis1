@@ -31,6 +31,7 @@ reads them); log_extraction bumps, as v1 (page 4 reads extraction_log).
 extraction_log has no month or plant FK: 'TESTPLANT' and '2099-01' work.
 """
 from datetime import datetime, timezone
+import hashlib
 import re
 from typing import Any, Dict, List, Optional
 
@@ -682,6 +683,38 @@ def update_worklog_entry(conn, fields, values, entry_id):
 def delete_worklog_entry(conn, entry_id):
     """The cursor (rowcount); the caller commits."""
     return conn.execute("DELETE FROM daily_work_log WHERE id=%s", (entry_id,))
+
+
+# ── worklog_job_skip (api_worklog.py: "not required" jobs of a month) ────────
+
+def _job_key(label):
+    return hashlib.sha256(label.encode("utf-8")).hexdigest()
+
+
+def worklog_skip_rows(conn, month):
+    """[job_label, ...] marked not required for `month` ('YYYY-MM')."""
+    _keys.check_month(month)
+    rows = conn.execute("SELECT job_label FROM worklog_job_skip WHERE report_month=%s ORDER BY created_at",
+                        (month,)).fetchall()
+    return [r[0] for r in rows]
+
+
+def insert_worklog_skip(conn, month, job_label, created_at):
+    """Mark a job not required for `month` (idempotent); the caller commits."""
+    _keys.check_month(month)
+    return conn.execute(
+            """INSERT INTO worklog_job_skip (report_month, job_key, job_label, created_at)
+               VALUES (%s, %s, %s, %s) AS new
+               ON DUPLICATE KEY UPDATE job_label = new.job_label""",
+            (month, _job_key(job_label), job_label, _keys.stamp(ISO_LOCAL, created_at, "created_at")),
+        )
+
+
+def delete_worklog_skip(conn, month, job_label):
+    """Undo insert_worklog_skip. The cursor (rowcount); the caller commits."""
+    _keys.check_month(month)
+    return conn.execute("DELETE FROM worklog_job_skip WHERE report_month=%s AND job_key=%s",
+                        (month, _job_key(job_label)))
 
 
 # ── Admin backup / restore (api_admin_backup), on the caller's cursor ───────

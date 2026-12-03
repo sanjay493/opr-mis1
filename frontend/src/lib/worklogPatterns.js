@@ -1,7 +1,7 @@
 // Likely jobs for a month, guessed from the Daily Work Log: past entries are
 // grouped by wording (month names, years, numbers and filler words ignored),
-// and a group that recurs in past months, or was done last month, is expected
-// again this month around the same day.
+// and every group seen in any past month is expected again this month around
+// the same day: "likely" if it recurred in 2+ months, else "possible".
 //
 // shortcut: word-overlap matching (Jaccard >= 0.5), not real text similarity;
 // upgrade if differently-worded entries of the same job keep being missed.
@@ -28,11 +28,6 @@ function similar(a, b) {
   return inter / (a.size + b.size - inter) >= 0.5;
 }
 
-const prevMonth = (ym) => {
-  const [y, m] = ym.split('-').map(Number);
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
-};
-
 /**
  * entries: [{ work_date: 'YYYY-MM-DD', description }], month: 'YYYY-MM'.
  * Returns [{ label, expectedDate, months, lastDate, confidence: 'likely'|'possible',
@@ -48,14 +43,12 @@ export function likelyJobs(entries, month) {
     else groups.push({ toks, items: [e] });
   }
 
-  const last = prevMonth(month);
   const out = [];
   for (const g of groups) {
     const past = g.items.filter((e) => e.work_date.slice(0, 7) < month);
     const months = [...new Set(past.map((e) => e.work_date.slice(0, 7)))].sort();
     if (!months.length) continue;
-    const confidence = months.length >= 2 ? 'likely' : months[0] === last ? 'possible' : null;
-    if (!confidence) continue;
+    const confidence = months.length >= 2 ? 'likely' : 'possible';
     const days = past.map((e) => Number(e.work_date.slice(8, 10))).sort((a, b) => a - b);
     const [y, m] = month.split('-').map(Number);
     const day = Math.min(days[Math.floor((days.length - 1) / 2)], new Date(y, m, 0).getDate());
@@ -70,4 +63,9 @@ export function likelyJobs(entries, month) {
     });
   }
   return out.sort((a, b) => a.expectedDate.localeCompare(b.expectedDate) || a.label.localeCompare(b.label));
+}
+
+/** Days `doneDate` is after `expectedDate` (both 'YYYY-MM-DD'); 0 or less = on time. */
+export function daysLate(expectedDate, doneDate) {
+  return Math.round((Date.parse(doneDate) - Date.parse(expectedDate)) / 86400000);
 }
