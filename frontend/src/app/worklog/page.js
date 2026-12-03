@@ -30,16 +30,17 @@ function WorklogPageInner() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [month, setMonth] = useState(() => todayISO().slice(0, 7)); // YYYY-MM
+  const [allMonths, setAllMonths] = useState(false); // true = every month, month-wise
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState(emptyForm);
 
-  const loadEntries = async (m = month) => {
+  const loadEntries = async (m = month, all = allMonths) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${API_BASE}/api/worklog/list?month=${m}`);
+      const res = await fetch(`${API_BASE}/api/worklog/list${all ? '' : `?month=${m}`}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       setEntries(json.entries || []);
@@ -50,7 +51,7 @@ function WorklogPageInner() {
     }
   };
 
-  useEffect(() => { loadEntries(month); }, [month]);
+  useEffect(() => { loadEntries(month, allMonths); }, [month, allMonths]);
 
   // Group entries by work_date; list() already returns newest date first.
   const grouped = useMemo(() => {
@@ -76,7 +77,7 @@ function WorklogPageInner() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.detail || 'Failed to add entry');
       setForm({ ...emptyForm, work_date: form.work_date });
-      if (form.work_date.slice(0, 7) === month) await loadEntries();
+      if (allMonths || form.work_date.slice(0, 7) === month) await loadEntries();
       else setMonth(form.work_date.slice(0, 7));
     } catch (err) {
       setError(err.message || 'Failed to add entry');
@@ -179,8 +180,12 @@ function WorklogPageInner() {
         {/* Month selector */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
           <label style={{ ...labelStyle, marginBottom: 0 }}>Month</label>
-          <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)}
-            style={{ ...inputStyle, width: 'auto' }} />
+          <input type="month" value={month} disabled={allMonths} onChange={(e) => e.target.value && setMonth(e.target.value)}
+            style={{ ...inputStyle, width: 'auto', opacity: allMonths ? 0.5 : 1 }} />
+          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '10pt', color: '#202124' }}>
+            <input type="checkbox" checked={allMonths} onChange={(e) => setAllMonths(e.target.checked)} />
+            Show all past months
+          </label>
           <span style={{ fontSize: '9.5pt', color: '#5f6368' }}>
             {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
           </span>
@@ -190,12 +195,23 @@ function WorklogPageInner() {
 
         {!loading && grouped.length === 0 && (
           <div style={{ padding: '30px', textAlign: 'center', color: '#5f6368', fontSize: '11pt', border: '1px solid #dadce0', borderRadius: '8px' }}>
-            No work logged for this month.
+            {allMonths ? 'No work logged yet.' : 'No work logged for this month.'}
           </div>
         )}
 
-        {!loading && grouped.map(([date, dayEntries]) => (
+        {!loading && grouped.map(([date, dayEntries], gi) => (
           <div key={date} style={{ marginBottom: '18px' }}>
+            {allMonths && (gi === 0 || grouped[gi - 1][0].slice(0, 7) !== date.slice(0, 7)) && (
+              <h3 style={{
+                fontSize: '12pt', fontWeight: 800, color: '#1a73e8', margin: gi === 0 ? '4px 0 10px' : '26px 0 10px',
+                paddingBottom: '4px', borderBottom: '2px solid #d2e3fc',
+              }}>
+                {MONTH_NAMES[Number(date.slice(5, 7)) - 1]} {date.slice(0, 4)}
+                <span style={{ fontSize: '9.5pt', fontWeight: 600, color: '#5f6368', marginLeft: '8px' }}>
+                  {entries.filter((e) => e.work_date.startsWith(date.slice(0, 7))).length} entries
+                </span>
+              </h3>
+            )}
             <div style={{
               fontSize: '10.5pt', fontWeight: 800, color: date === todayISO() ? '#1a73e8' : '#202124',
               padding: '4px 2px', marginBottom: '6px',

@@ -7,6 +7,7 @@ import Link from 'next/link';
 import GlobalNavbar from '@/components/GlobalNavbar';
 import wb from '@/styles/wb.module.css';
 import s from './todo.module.css';
+import { likelyJobs } from '@/lib/worklogPatterns';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -55,6 +56,7 @@ function TodoPageInner() {
   const [error, setError] = useState(null);
   const [statusFilter, setStatusFilter] = useState('pending'); // pending | week | overdue | done | all
   const [viewMode, setViewMode] = useState('list'); // list | calendar
+  const [tab, setTab] = useState('jobs'); // jobs | likely
   const [query, setQuery] = useState('');
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -180,6 +182,16 @@ function TodoPageInner() {
             </div>
           </div>
 
+          <div className={wb.seg} role="tablist" aria-label="To-Do view" style={{ marginBottom: 14 }}>
+            {[['jobs', 'Upcoming Jobs'], ['likely', 'Likely This Month (from Work Log)']].map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+                      className={`${wb.segBtn} ${tab === id ? wb.segBtnActive : ''}`}>{label}</button>
+            ))}
+          </div>
+
+          {tab === 'likely' && <LikelyThisMonth />}
+
+          {tab === 'jobs' && (<>
           <div className={wb.chips}>
             {FILTERS.map((f) => {
               const tone = f.id === 'overdue' && counts.overdue ? wb.chipDanger : f.id === 'done' ? wb.chipSuccess : '';
@@ -273,6 +285,7 @@ function TodoPageInner() {
               )}
             </div>
           </div>
+          </>)}
         </div>
       </main>
     </div>
@@ -284,6 +297,68 @@ export default function TodoPage() {
     <RequireEditor>
       <TodoPageInner />
     </RequireEditor>
+  );
+}
+
+// ── Likely this month ─────────────────────────────────────────────────────
+// Jobs the Daily Work Log suggests are due this month (lib/worklogPatterns):
+// recurring in past months ("likely") or done last month ("possible").
+function LikelyThisMonth() {
+  const [entries, setEntries] = useState(null);
+  const [error, setError] = useState(null);
+  const today = todayISO();
+  const month = today.slice(0, 7);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/api/worklog/list`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((j) => setEntries(j.entries || []))
+      .catch((err) => setError(err.message || 'Failed to load the work log'));
+  }, []);
+
+  const jobs = useMemo(() => (entries ? likelyJobs(entries, month) : []), [entries, month]);
+  const [y, m] = month.split('-').map(Number);
+
+  return (
+    <div className={wb.panel}>
+      <div className={wb.panelHead}>
+        <h2 className={wb.panelTitle}>Likely jobs for {MONTH_NAMES[m - 1]} {y}</h2>
+      </div>
+      <div className={wb.panelBody}>
+        <p className={wb.muted} style={{ marginTop: 0, fontSize: 13 }}>
+          Guessed from the <Link href="/worklog">Daily Work Log</Link>: work that recurred in past months
+          (<b>likely</b>) or was done last month (<b>possible</b>), expected around the same day of the month.
+          A job is marked done once similar work is logged this month.
+        </p>
+        {error && <div role="alert" className={`${wb.alert} ${wb.alertError}`}>{error}</div>}
+        {!entries && !error && <span className={wb.muted}>Loading…</span>}
+        {entries && jobs.length === 0 && <div className={wb.empty}>No recurring work found in the log yet.</div>}
+        {jobs.length > 0 && (
+          <table className={wb.table} style={{ width: '100%' }}>
+            <thead>
+              <tr><th>Expected</th><th>Job (last time)</th><th>Seen in</th><th>Confidence</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              {jobs.map((j) => (
+                <tr key={j.label + j.lastDate}>
+                  <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(j.expectedDate)}</td>
+                  <td>{j.label}<div className={wb.muted} style={{ fontSize: 12 }}>last done {fmtDate(j.lastDate)}</div></td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{j.months.map((ym) => `${MONTH_NAMES[Number(ym.slice(5)) - 1].slice(0, 3)} '${ym.slice(2, 4)}`).join(', ')}</td>
+                  <td><span className={`${wb.badge} ${j.confidence === 'likely' ? wb.badgeBlue : wb.badgeGrey}`}>{j.confidence}</span></td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    {j.doneDate
+                      ? <span className={`${wb.badge} ${wb.badgeGreen}`}>done {fmtDate(j.doneDate)}</span>
+                      : j.expectedDate < today
+                        ? <span className={`${wb.badge} ${wb.badgeAmber}`}>expected date passed</span>
+                        : <span className={`${wb.badge} ${wb.badgeGrey}`}>upcoming</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
   );
 }
 

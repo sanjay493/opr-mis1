@@ -128,7 +128,6 @@ export const NAV_ITEMS = [
     submenu: [
       { label: 'Missing Data Checklist', link: '/todo/missing-data', subject: WHOLE, icon: '📋' },
       { label: 'Techno Verification', link: '/reports/techno?tab=verification', subject: TECHNO, icon: '🔍' },
-      { label: 'Techno Data Correction', link: '/data-entry/techno-entry?tab=techno-correction', subject: TECHNO, icon: '✏️' },
       { label: 'Upcoming Jobs', link: '/todo', subject: WHOLE, icon: '✅' },
       { label: 'Daily Work Log', link: '/worklog', subject: WHOLE, icon: '📝' },
     ]
