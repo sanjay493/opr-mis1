@@ -7,15 +7,17 @@ import api_capacity as api
 
 
 def _client(monkeypatch, saved):
-    monkeypatch.setattr(api.rcap, "save_capacity_entry", lambda **kw: saved.append(kw) or 1)
+    monkeypatch.setattr(api.rcap, "save_capacity_entry_of_type", lambda **kw: saved.append(kw) or 1)
     app = FastAPI()
     app.include_router(api.router)
     return TestClient(app)
 
 
-def _post(tc, plant, item, cap):
-    return tc.post("/api/capacity", json={"plant": plant, "item": item, "effective_month": "2026-04",
-                                          "annual_capacity": cap, "reason": "t"})
+def _post(tc, plant, item, cap, capacity_type=None):
+    body = {"plant": plant, "item": item, "effective_month": "2026-04", "annual_capacity": cap, "reason": "t"}
+    if capacity_type:
+        body["capacity_type"] = capacity_type
+    return tc.post("/api/capacity", json=body)
 
 
 def test_mill_items_follow_the_mill_list():
@@ -32,3 +34,12 @@ def test_mill_capacity_only_for_its_plant_and_zero_allowed(monkeypatch):
     assert _post(tc, "ISP", "PLATEMILL", 1000).status_code == 400   # BSP's mill
     assert _post(tc, "BSP", "Hot Metal", -1).status_code == 400
     assert [s["item"] for s in saved] == ["SM", "PLATEMILL"]
+
+
+def test_capacity_type_defaults_to_operating_and_is_validated(monkeypatch):
+    saved = []
+    tc = _client(monkeypatch, saved)
+    assert _post(tc, "BSP", "PLATEMILL", 1000).status_code == 200
+    assert _post(tc, "BSP", "PLATEMILL", 1300, "installed").status_code == 200
+    assert _post(tc, "BSP", "PLATEMILL", 1300, "design").status_code == 400
+    assert [s["capacity_type"] for s in saved] == ["operating", "installed"]

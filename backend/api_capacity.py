@@ -1,9 +1,11 @@
 """
-Annual item-capacity API — rated annual capacity per plant/item, with a
-mid-FY change history (commissioning/decommissioning), consumed by page4.py
+Annual item-capacity API — annual capacity per plant/item/type, with a
+mid-FY change history (commissioning/decommissioning). Type 'operating'
+(rated capacity) is consumed by page4.py
 to compute the "Capacity" column and CU% (Capacity Utilisation %) on the
 Plant Wise Performance of Main Items page, by the Parliament Annexure-II
-page, and (mill items) by the ABP Mills and Mills Performance reports.
+page and Production Loss; type 'installed' (design capacity) by the ABP
+Production Projection, ABP Mills and Mills Performance reports.
 
 Endpoints:
   GET    /api/capacity            – list entries, filtered by plant/item
@@ -32,6 +34,8 @@ CAPACITY_ITEMS = ["Hot Metal", "Total Crude Steel", "Saleable Steel", "Finished 
 # sum of their member plants' own entries, never entered directly.
 CAPACITY_PLANTS = ["BSP", "DSP", "RSP", "BSL", "ISP", "ASP", "SSP", "VISL"]
 
+CAPACITY_TYPES = ["operating", "installed"]
+
 # Each plant's mills, as abp_mills.py lists them: a mill's capacity is held on
 # its first DB item. {plant: [{"item", "label"}]}
 MILL_ITEMS = {plant: [{"item": items[0], "label": label} for label, items in mills if items]
@@ -44,6 +48,11 @@ def _validate_month(effective_month: str):
         assert len(y) == 4 and 1 <= int(m) <= 12
     except Exception:
         raise HTTPException(400, "effective_month must be YYYY-MM, e.g. '2026-04'")
+
+
+def _validate_type(capacity_type: str):
+    if capacity_type not in CAPACITY_TYPES:
+        raise HTTPException(400, f"capacity_type must be one of {CAPACITY_TYPES}")
 
 
 def _validate_plant_item(plant: str, item: str):
@@ -60,6 +69,7 @@ class CapacityCreate(BaseModel):
     effective_month: str          # 'YYYY-MM'
     annual_capacity: float        # '000 T / year
     reason: str = ""
+    capacity_type: str = "operating"
 
 
 class CapacityUpdate(BaseModel):
@@ -68,6 +78,7 @@ class CapacityUpdate(BaseModel):
     effective_month: Optional[str] = None
     annual_capacity: Optional[float] = None
     reason: Optional[str] = None
+    capacity_type: Optional[str] = None
 
 
 def _editor_email(request: Request) -> str:
@@ -87,25 +98,28 @@ def _editor_email(request: Request) -> str:
 @router.get("")
 async def list_capacity(plant: Optional[str] = Query(None), item: Optional[str] = Query(None)):
     rows = rcap.list_capacity_entries(plant=plant, item=item)
-    return {"rows": rows, "items": CAPACITY_ITEMS, "plants": CAPACITY_PLANTS, "mill_items": MILL_ITEMS}
+    return {"rows": rows, "items": CAPACITY_ITEMS, "plants": CAPACITY_PLANTS, "mill_items": MILL_ITEMS,
+            "types": CAPACITY_TYPES}
 
 
 @router.post("")
 async def create_capacity(body: CapacityCreate, request: Request):
     _validate_plant_item(body.plant, body.item)
+    _validate_type(body.capacity_type)
     _validate_month(body.effective_month)
     if body.annual_capacity < 0:   # 0 = shut down / decommissioned
         raise HTTPException(400, "annual_capacity must be 0 or more")
     try:
-        new_id = rcap.save_capacity_entry(
-            plant=body.plant, item=body.item, effective_month=body.effective_month,
+        new_id = rcap.save_capacity_entry_of_type(
+            capacity_type=body.capacity_type, plant=body.plant, item=body.item, effective_month=body.effective_month,
             annual_capacity=body.annual_capacity, reason=(body.reason or "").strip(),
             created_by=_editor_email(request),
         )
     except IntegrityError:
         raise HTTPException(
             409,
-            f"A capacity entry already exists for {body.plant}/{body.item} effective {body.effective_month} — edit it instead.",
+            f"A {body.capacity_type} capacity entry already exists for {body.plant}/{body.item} "
+            f"effective {body.effective_month} — edit it instead.",
         )
     return {"status": "ok", "id": new_id}
 
@@ -128,6 +142,9 @@ async def update_capacity(entry_id: int, body: CapacityUpdate, request: Request)
         fields["plant_name"] = fields.pop("plant")
         fields["item_name"] = fields.pop("item")
 
+    if "capacity_type" in fields:
+        _validate_type(fields["capacity_type"])
+
     if "effective_month" in fields:
         _validate_month(fields["effective_month"])
 
@@ -140,7 +157,7 @@ async def update_capacity(entry_id: int, body: CapacityUpdate, request: Request)
     try:
         ok = rcap.update_capacity_entry(entry_id, updated_by=_editor_email(request), **fields)
     except IntegrityError:
-        raise HTTPException(409, "Another entry already exists for that plant/item/effective month.")
+        raise HTTPException(409, "Another entry already exists for that plant/item/type/effective month.")
     if not ok:
         raise HTTPException(404, "Capacity entry not found")
     return {"status": "ok"}

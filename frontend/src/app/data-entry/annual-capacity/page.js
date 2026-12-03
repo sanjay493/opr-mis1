@@ -19,6 +19,14 @@ const ITEMS = [
   { value: 'Finished Steel', label: 'Finished Steel' },
 ];
 
+// api_capacity.py's CAPACITY_TYPES. Operating = rated capacity (CU%, page 4,
+// Parliament); Installed = design capacity (ABP projection, mills reports).
+const TYPES = [
+  { value: 'operating', label: 'Operating' },
+  { value: 'installed', label: 'Installed' },
+];
+const typeLabel = v => TYPES.find(t => t.value === v)?.label || v;
+
 const S = {
   H:  { padding: '10px 8px', textAlign: 'center', fontWeight: 700, color: '#5f6368',
         borderBottom: '1px solid #dadce0', fontSize: 13, backgroundColor: '#f8f9fa',
@@ -48,6 +56,7 @@ function emptyDraft(defaults = {}) {
   return {
     plant: defaults.plant || 'BSP',
     item: defaults.item || ITEMS[0].value,
+    capacity_type: defaults.capacity_type || 'operating',
     effective_month: '', annual_capacity: '', reason: '',
   };
 }
@@ -88,6 +97,12 @@ function EntryFields({ draft, setDraft, millItems }) {
         </select>
       </td>
       <td style={S.TD}>
+        <select style={S.SEL} value={draft.capacity_type}
+          onChange={e => setDraft(d => ({ ...d, capacity_type: e.target.value }))}>
+          {TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+        </select>
+      </td>
+      <td style={S.TD}>
         <input type="month" style={S.INPUT} value={draft.effective_month}
           onChange={e => setDraft(d => ({ ...d, effective_month: e.target.value }))} />
       </td>
@@ -118,6 +133,7 @@ function draftPayload(draft) {
   return {
     plant: draft.plant,
     item: draft.item,
+    capacity_type: draft.capacity_type,
     effective_month: draft.effective_month,
     annual_capacity: Number(draft.annual_capacity),
     reason: draft.reason.trim(),
@@ -165,7 +181,7 @@ function AddEntryForm({ defaults, millItems, onAdded, onCancel }) {
 function EntryRow({ row, millItems, onChanged }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => ({
-    plant: row.plant_name, item: row.item_name, effective_month: row.effective_month,
+    plant: row.plant_name, item: row.item_name, capacity_type: row.capacity_type, effective_month: row.effective_month,
     annual_capacity: String(row.annual_capacity), reason: row.reason || '',
   }));
   const [busy, setBusy] = useState(false);
@@ -226,6 +242,7 @@ function EntryRow({ row, millItems, onChanged }) {
     <tr>
       <td style={{ ...S.TD, textAlign: 'center', fontWeight: 600 }}>{row.plant_name}</td>
       <td style={S.TD}>{itemLabel}</td>
+      <td style={{ ...S.TD, textAlign: 'center' }}>{typeLabel(row.capacity_type)}</td>
       <td style={{ ...S.TD, textAlign: 'center' }}>{row.effective_month}</td>
       <td style={{ ...S.TD, textAlign: 'center' }}>{row.annual_capacity}</td>
       <td style={S.TD}>{row.reason || <span style={{ color: '#9aa0a6' }}>—</span>}</td>
@@ -243,6 +260,7 @@ function EntryRow({ row, millItems, onChanged }) {
 function AnnualCapacityDataEntryPageInner() {
   const [plantFilter, setPlantFilter] = useState('');
   const [itemFilter, setItemFilter]   = useState('');
+  const [typeFilter, setTypeFilter]   = useState('');
   const [rows, setRows]               = useState([]);
   const [loading, setLoading]         = useState(false);
   const [status, setStatus]           = useState(null);
@@ -270,6 +288,8 @@ function AnnualCapacityDataEntryPageInner() {
 
   useEffect(() => { load(); }, [load]);
 
+  const shown = typeFilter ? rows.filter(r => r.capacity_type === typeFilter) : rows;
+
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: '#ffffff' }}>
       <GlobalNavbar />
@@ -281,10 +301,12 @@ function AnnualCapacityDataEntryPageInner() {
             Annual Capacity — Data Entry
           </h2>
           <span style={{ fontSize: 13, color: '#5f6368' }}>
-            Rated annual capacity ('000 T/yr) per plant/item, used to compute the Capacity and CU% (Capacity
-            Utilisation %) columns on the Plant Wise Performance of Main Items page and the Parliament
-            Annexure-II; a mill&apos;s capacity feeds the ABP Mills and Mills Performance reports (0 = shut down).
-            By default, one entry
+            Annual capacity ('000 T/yr) per plant/item, of two types. <strong>Operating</strong> (rated)
+            capacity computes the Capacity and CU% (Capacity Utilisation %) columns on the Plant Wise
+            Performance of Main Items page and the Parliament Annexure-II. <strong>Installed</strong> (design)
+            capacity feeds the ABP Production Projection, ABP Mills and Mills Performance reports; it changes
+            when facilities are upgraded or removed (0 = shut down). A report shows blank where its type has
+            no entry. By default, one entry
             (dated to FY-start) covers the whole FY — add another entry with a later Effective Month only
             when a mid-year commissioning/decommissioning actually changes the rated capacity; from that
             month onward the new rate applies, and it carries forward until the next change or FY entry.
@@ -312,6 +334,13 @@ function AnnualCapacityDataEntryPageInner() {
                   .map(m => [m.value, { value: m.value, label: m.value }])).values()]} />
           </select>
 
+          <label style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>Type</label>
+          <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}
+            style={{ padding: '7px 10px', fontSize: 14, border: '1px solid #d1d5db', borderRadius: 4 }}>
+            <option value="">All types</option>
+            {TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </select>
+
           <button onClick={() => setAdding(true)} disabled={adding} style={{
             padding: '7px 20px', fontSize: 14, fontWeight: 600,
             background: '#1a73e8', color: '#fff', border: 'none', borderRadius: 4,
@@ -334,7 +363,7 @@ function AnnualCapacityDataEntryPageInner() {
           }}>
             <span style={{ fontWeight: 700, fontSize: 14 }}>Capacity Entries</span>
             <span style={{ fontSize: 13, color: '#5f6368' }}>
-              {rows.length} entr{rows.length !== 1 ? 'ies' : 'y'}
+              {shown.length} entr{shown.length !== 1 ? 'ies' : 'y'}
             </span>
           </div>
 
@@ -344,6 +373,7 @@ function AnnualCapacityDataEntryPageInner() {
                 <tr style={{ position: 'sticky', top: 0, zIndex: 1 }}>
                   <th style={S.H}>Plant</th>
                   <th style={{ ...S.H, textAlign: 'left' }}>Item</th>
+                  <th style={S.H}>Type</th>
                   <th style={S.H}>Effective Month</th>
                   <th style={S.H}>Annual Capacity ('000 T)</th>
                   <th style={{ ...S.H, textAlign: 'left' }}>Reason</th>
@@ -352,19 +382,20 @@ function AnnualCapacityDataEntryPageInner() {
               </thead>
               <tbody>
                 {adding && (
-                  <AddEntryForm defaults={{ plant: plantFilter || 'BSP', item: itemFilter || ITEMS[0].value }}
+                  <AddEntryForm defaults={{ plant: plantFilter || 'BSP', item: itemFilter || ITEMS[0].value,
+                                         capacity_type: typeFilter || 'operating' }}
                     millItems={millItems}
                     onAdded={() => { setAdding(false); load(); }}
                     onCancel={() => setAdding(false)} />
                 )}
-                {!adding && rows.length === 0 && (
+                {!adding && shown.length === 0 && (
                   <tr>
-                    <td colSpan={6} style={{ padding: 24, textAlign: 'center', color: '#5f6368', fontSize: 14 }}>
+                    <td colSpan={7} style={{ padding: 24, textAlign: 'center', color: '#5f6368', fontSize: 14 }}>
                       No capacity entries yet. Click <strong>+ Add Capacity Entry</strong> to add one.
                     </td>
                   </tr>
                 )}
-                {rows.map(row => (
+                {shown.map(row => (
                   <EntryRow key={row.id} row={row} millItems={millItems} onChanged={load} />
                 ))}
               </tbody>

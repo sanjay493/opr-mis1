@@ -332,14 +332,24 @@ def cap_seeded(dual):
     return dual
 
 
+def _v1_shape(x):
+    """v2's result without capacity_type (v2 only; every v1 entry is operating)."""
+    if isinstance(x, dict):
+        return {k: _v1_shape(v) for k, v in x.items() if k != "capacity_type"}
+    if isinstance(x, (list, tuple)):
+        return type(x)(_v1_shape(v) for v in x)
+    return x
+
+
 def _cap_same(dual, fn):
     r1, r2 = dual.both(fn, v1=cap1, v2=cap2)
-    assert as_plain(r1) == as_plain(r2)
+    assert as_plain(r1) == _v1_shape(as_plain(r2))
     return r1
 
 
 def _cap_all(m):
-    return m.list_capacity_entries()
+    rows = m.list_capacity_entries()
+    return _v1_shape(rows) if m is cap2 else rows
 
 
 def test_capacity_reads(cap_seeded):
@@ -356,7 +366,7 @@ def test_save_capacity_entry(cap_seeded, monkeypatch):
     monkeypatch.setattr(activity_context, "record", lambda *a: calls.append(a))
     ids = _cap_same(cap_seeded, lambda m: m.save_capacity_entry("RSP", "Saleable Steel", "2025-04", 3.5,
                                                                  "new", "c@x"))
-    assert ids == 4 and calls[0] == calls[1]
+    assert ids == 4 and calls[0] == _v1_shape(calls[1])
     for item in ("hot metal", "Hot Metal"):     # ai_ci clash with entry 1
         r = []
         for side, mod in ((1, cap1), (2, cap2)):
@@ -394,7 +404,7 @@ def test_update_capacity_entry(cap_seeded, monkeypatch):
         assert len(calls) in (0, 2), fields
         if calls:      # old / new rows equal but for updated_at
             (k1, o1, n1), (k2, o2, n2) = calls
-            assert k1 == k2 and strip([o1, n1]) == strip([o2, n2]), fields
+            assert k1 == k2 and strip([o1, n1]) == strip(_v1_shape([o2, n2])), fields
         a, b = cap_seeded.both(_cap_all, v1=cap1, v2=cap2)
         assert strip(a) == strip(b), fields
 
@@ -404,7 +414,7 @@ def test_delete_capacity_entry(cap_seeded, monkeypatch):
     monkeypatch.setattr(activity_context, "record", lambda *a: calls.append(a))
     assert _cap_same(cap_seeded, lambda m: m.delete_capacity_entry(2)) is True
     assert _cap_same(cap_seeded, lambda m: m.delete_capacity_entry(2)) is False
-    assert calls[0] == calls[1]
+    assert calls[0] == _v1_shape(calls[1])
     _cap_same(cap_seeded, _cap_all)
 
 
@@ -483,6 +493,30 @@ def test_capacity_month_with_trailing_spaces(cap_seeded, monkeypatch):
         assert len(calls) in (0, 2)
         if calls:
             (k1, o1, n1), (k2, o2, n2) = calls
-            assert k1 == k2 and strip([o1 or {}, n1]) == strip([o2 or {}, n2])
+            assert k1 == k2 and strip([o1 or {}, n1]) == strip(_v1_shape([o2 or {}, n2]))
         a, b = cap_seeded.both(_cap_all, v1=cap1, v2=cap2)
         assert strip(a) == strip(b)
+
+
+def test_installed_and_operating_entries_are_kept_apart(cap_seeded):
+    """v2 only: one entry per type for the same plant/item/month; each read
+    sees its own type, a missing installed entry reads None, and the write
+    bumps data_version."""
+    with cap_seeded.v2():
+        before = cap2.list_capacity_entries()
+        assert {r["capacity_type"] for r in before} == {"operating"}
+        with rc.cursor() as cur:
+            cur.execute("SELECT n FROM data_version")
+            n0 = cur.fetchone()[0]
+        assert cap2.get_installed_capacity("BSP", "Hot Metal", "2025-10") is None
+        cap2.save_capacity_entry_of_type("installed", "BSP", "Hot Metal", "2025-10", 8000.0, "", "c@x")
+        with rc.cursor() as cur:
+            cur.execute("SELECT n FROM data_version")
+            assert cur.fetchone()[0] > n0
+        assert cap2.get_installed_capacity("BSP", "Hot Metal", "2026-03") == 8000.0
+        assert cap2.get_effective_capacity("BSP", "Hot Metal", "2026-03") == 7500.0
+        with pytest.raises(rc.IntegrityError):
+            cap2.save_capacity_entry_of_type("installed", "BSP", "hot metal", "2025-10", 1.0, "", "c@x")
+        new = next(r for r in cap2.list_capacity_entries() if r["capacity_type"] == "installed")
+        with pytest.raises(rc.IntegrityError):     # operating BSP Hot Metal 2025-10 is entry 2
+            cap2.update_capacity_entry(new["id"], "u@x", capacity_type="operating")

@@ -24,7 +24,7 @@ from repo import capacity as rcap
 from repo import production as rp
 
 # (plant, plant note, [(mill, DB items summed)]). A mill's capacity is
-# item_capacity's entry for its first item (Data Entry > Annual Capacity).
+# item_capacity's installed entry for its first item (Data Entry > Annual Capacity).
 MILLS = [
     ("BSP", "", [
         ("WRM", ["WIRERODS"]),
@@ -87,7 +87,7 @@ def columns(fy_start, cum_upto=None):
 
 
 def _capacity(plant, items, month):
-    v = rcap.get_effective_capacity(plant, items[0], month) if items else None
+    v = rcap.get_installed_capacity(plant, items[0], month) if items else None
     return None if v is None else f"{v:g}"
 
 
@@ -105,7 +105,7 @@ def build(fy_start):
 
     out = []
     for plant, note, mills in MILLS:
-        cap = rcap.get_effective_capacity(plant, PLANT_CAP_ITEM, months[-1])   # at FY end
+        cap = rcap.get_installed_capacity(plant, PLANT_CAP_ITEM, months[-1])   # at FY end
         rows = []
         for mill, items in mills:
             by_month = {kind: {m: trend._sum([src[kind].get((m, plant.upper(), i.lower())) for i in items])

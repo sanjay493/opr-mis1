@@ -323,6 +323,9 @@ CREATE TABLE item_capacity (
     id               BIGINT       NOT NULL AUTO_INCREMENT,
     plant_code       VARCHAR(8)   NOT NULL,
     item_id          SMALLINT     NOT NULL,
+    -- operating: rated capacity the plant runs to (CU%, page 4, Parliament);
+    -- installed: design capacity of the facilities (ABP projection / mills)
+    capacity_type    ENUM('operating','installed') NOT NULL DEFAULT 'operating',
     effective_month  CHAR(7)      NOT NULL,
     annual_capacity  DOUBLE       NOT NULL,
     reason           VARCHAR(255) NULL DEFAULT '',
@@ -331,9 +334,9 @@ CREATE TABLE item_capacity (
     updated_by       VARCHAR(190) NULL,
     updated_at       DATETIME(6)  NULL,
     PRIMARY KEY (id),
-    -- latest capacity at or before a month: repo.capacity.get_effective_capacity,
-    -- capacity_row_at, list_capacity_entries
-    UNIQUE KEY uq_item_capacity (plant_code, item_id, effective_month),
+    -- latest capacity of a type at or before a month: repo.capacity.get_effective_capacity,
+    -- get_installed_capacity, capacity_row_at, list_capacity_entries
+    UNIQUE KEY uq_item_capacity (plant_code, item_id, capacity_type, effective_month),
     CONSTRAINT fk_item_capacity_plant FOREIGN KEY (plant_code) REFERENCES plant (plant_code),
     CONSTRAINT fk_item_capacity_item  FOREIGN KEY (item_id) REFERENCES item (item_id),
     CONSTRAINT fk_item_capacity_month FOREIGN KEY (effective_month) REFERENCES cal_month (report_month)

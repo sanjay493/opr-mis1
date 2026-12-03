@@ -3,8 +3,8 @@
 sheet: Hot Metal, Crude Steel, Saleable Steel and Finished Steel, plant-wise
 with SAIL-5 PL and SAIL totals (Finished Steel stops at SAIL-5 PL).
 
-Columns: installed capacity (abp_projection_config.json; no DB source),
-operating capacity (item_capacity at the FY's last month), the three previous
+Columns: installed and operating capacity (item_capacity's installed /
+operating entries at the FY's last month; blank when none), the three previous
 FYs' actuals with the highest flagged, the FY's APP and MoU, its best month
 and average of 3 best months so far, actual to date, and two estimates of the
 full year, each against APP and MoU:
@@ -20,14 +20,12 @@ month is the sum of the plants' bests (as on the sheet), not a joint month."""
 
 import calendar
 import io
-import json
-import os
 from html import escape
 
 from app_actual_trend import available_fys, fy_label, fy_months  # noqa: F401  (available_fys: the API's FY list)
 from constants import FIVE_PLANTS
 from repo import production as rp
-from repo.capacity import get_effective_capacity
+from repo.capacity import get_effective_capacity, get_installed_capacity
 
 # (section title, DB item, plants after SAIL-5 PL that join SAIL; None = no SAIL row)
 ITEMS = [
@@ -38,7 +36,6 @@ ITEMS = [
 ]
 FIVE_PL = "SAIL-5 PL"
 N_PAST = 3
-_CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "abp_projection_config.json")
 
 
 def _sum(vals):
@@ -93,11 +90,6 @@ def _projection_label(act_months, running, rest, has_op):
     return " + ".join(parts)
 
 
-def _load_config():
-    with open(_CONFIG, encoding="utf-8") as f:
-        return json.load(f)["installed_capacity"]
-
-
 def _finish(row):
     """Fill in what is derived the same way for a plant and for a total."""
     row["past_max"] = _past_max(row["past"])
@@ -144,7 +136,6 @@ def build(fy_start):
     op_missing = []
 
     fy_days, act_days = _days(months), _days(act_months)
-    config = _load_config()
 
     def plant_row(title, db, plant):
         key = (plant.upper(), db.lower())
@@ -159,10 +150,9 @@ def build(fy_start):
                 running_val = app.get((running, *key))
                 if op and running_val:
                     op_missing.append(f"{title}: {plant}")
-        installed = config.get(title, {}).get(plant)
         return _finish({
             "plant": plant, "total": False,
-            "installed": None if installed is None else float(installed),
+            "installed": get_installed_capacity(plant, db, months[-1]),
             "operating": get_effective_capacity(plant, db, months[-1]),
             "past": [_sum([act.get((m, *key)) for m in past_months[y]]) for y in past_fys],
             "app": _sum([app.get((m, *key)) for m in months]),

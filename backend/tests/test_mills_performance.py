@@ -37,7 +37,7 @@ def fake_values(months, plants, items, measure):
 def fake(monkeypatch):
     monkeypatch.setattr(mp.rp, "values", fake_values)
     caps = {("BSP", "Finished Steel"): 4900.0, ("BSP", "WIRERODS"): 600.0}
-    monkeypatch.setattr(mp.rcap, "get_effective_capacity",
+    monkeypatch.setattr(mp.rcap, "get_installed_capacity",
                         lambda p, i, m: 1000.0 if (p, i) == ("BSP", "PLATEMILL") and m == "2027-03"
                         else caps.get((p, i)))
 
@@ -84,7 +84,7 @@ def test_fmt():
 
 def test_no_actuals_no_cum_column(monkeypatch):
     monkeypatch.setattr(mp.rp, "values", lambda months, plants, items, measure: {})
-    monkeypatch.setattr(mp.rcap, "get_effective_capacity", lambda p, i, m: None)
+    monkeypatch.setattr(mp.rcap, "get_installed_capacity", lambda p, i, m: None)
     rep = mp.build(FY)
     assert rep["columns"][-1]["label"] == "2026-27" and not rep["has_plan"] and rep["plants"] == []
 

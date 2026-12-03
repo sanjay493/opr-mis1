@@ -61,6 +61,17 @@ def fake(monkeypatch):
     monkeypatch.setattr(t.rp, "op_plan_month_rows", fake_op)
     monkeypatch.setattr(t, "get_effective_capacity",
                         lambda p, i, m: 1000.0 if p in FIVE and m >= "2026-04" else None)
+    monkeypatch.setattr(t, "get_installed_capacity", lambda p, i, m: INSTALLED.get(i, {}).get(p))
+
+
+# item_capacity's installed entries (the figures abp_projection_config.json held)
+INSTALLED = {
+    "Hot Metal": {"BSP": 7220, "DSP": 2450, "RSP": 4500, "BSL": 5200, "ISP": 2700, "VISL": 216},
+    "Total Crude Steel": {"BSP": 6800, "DSP": 2200, "RSP": 3800, "BSL": 4610, "ISP": 2500,
+                          "ASP": 234, "SSP": 180, "VISL": 118},
+    "Saleable Steel": {"BSP": 6360, "DSP": 2120, "RSP": 4306, "BSL": 4180, "ISP": 2390,
+                       "ASP": 184, "SSP": 340, "VISL": 98},
+}
 
 
 def _row(rep, item, plant):
@@ -111,6 +122,7 @@ def test_prorated_counts_the_leap_february(monkeypatch):
     monkeypatch.setattr(t.rp, "values", values)
     monkeypatch.setattr(t.rp, "op_plan_month_rows", lambda m, p: [])
     monkeypatch.setattr(t, "get_effective_capacity", lambda p, i, m: None)
+    monkeypatch.setattr(t, "get_installed_capacity", lambda p, i, m: None)
     assert _row(t.build(2027), "Hot Metal", "BSP")["prorated"] == pytest.approx(366.0)
 
 
@@ -181,7 +193,7 @@ def test_running_month_without_any_op_is_labelled_app(monkeypatch, fake):
     assert t.build(2026)["projection_label"] == "Apr-Oct'26 act + Nov'26-Mar'27 APP"
 
 
-def test_capacities_installed_from_config_operating_from_db(fake):
+def test_capacities_installed_and_operating_from_the_db_blank_when_none(fake):
     rep = t.build(2026)
     r = _row(rep, "Hot Metal", "BSP")
     assert (r["installed"], r["operating"]) == (7220.0, 1000.0)

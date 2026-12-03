@@ -72,7 +72,7 @@ def fake_op(months, plants):
 def fake(monkeypatch):
     monkeypatch.setattr(t.rp, "values", fake_values)
     monkeypatch.setattr(t.rp, "op_plan_month_rows", fake_op)
-    monkeypatch.setattr(t, "get_effective_capacity", fake_capacity)
+    monkeypatch.setattr(t, "get_installed_capacity", fake_capacity)
 
 
 def fake_capacity(plant, item, month):

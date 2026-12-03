@@ -3,7 +3,7 @@
 Finished Steel, Semis, Saleable Steel and % Finished Steel, and the same four
 rows for the five plants together.
 
-Columns: installed capacity (item_capacity at the FY's last month: a mill's
+Columns: installed capacity (item_capacity's installed entry at the FY's last month: a mill's
 first item, or Finished Steel), the four previous FYs' actuals, the best FY before the selected
 one, and for the selected FY its ABP (the monthly APP), Likely and best month.
   Likely = actual to date + running month's OP + remaining months' APP, as in
@@ -22,10 +22,10 @@ from abp_projection import _FIT_JS, _fmt, _pct, _projection_label, _short_fy, _s
 from app_actual_trend import available_fys, fy_label, fy_months  # noqa: F401  (available_fys: the API's FY list)
 from constants import FIVE_PLANTS
 from repo import production as rp
-from repo.capacity import get_effective_capacity
+from repo.capacity import get_installed_capacity
 
 # plant -> (name of its semis row, [(mill, DB items summed)]). A mill's installed
-# capacity is item_capacity's entry for its first item (Data Entry > Annual Capacity).
+# capacity is item_capacity's installed entry for its first item (Data Entry > Annual Capacity).
 MILLS = {
     "BSP": ("Semis", [
         ("WRM", ["WIRERODS"]), ("MM", ["MM"]), ("PM", ["PLATEMILL"]),
@@ -146,10 +146,10 @@ def build(fy_start):
     per_plant = {}
     for plant, (semis_label, mills) in MILLS.items():
         rows = [row(plant, label, "mill", items,
-                    get_effective_capacity(plant, items[0], months[-1]) if items else None)
+                    get_installed_capacity(plant, items[0], months[-1]) if items else None)
                 for label, items in mills]
         finished = row(plant, FINISHED, "finished", [FINISHED],
-                       get_effective_capacity(plant, FINISHED, months[-1]))
+                       get_installed_capacity(plant, FINISHED, months[-1]))
         saleable = row(plant, SALEABLE, "saleable", [SALEABLE], None)
         semis, pct = _derived({"finished": finished, "saleable": saleable}, semis_label, N_PAST)
         per_plant[plant] = {"finished": finished, "saleable": saleable}

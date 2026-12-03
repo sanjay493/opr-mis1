@@ -221,7 +221,7 @@ def test_scan_finds_the_known_writers():
                 ("ops", "log_extraction"), ("misc", "replace_cover_setting"),
                 ("text", "save_texts"), ("breakdown", "delete_cr_row"),
                 ("production", "_put"), ("production", "_clear"),
-                ("capacity", "save_capacity_entry")]:
+                ("capacity", "save_capacity_entry_of_type")]:
         assert key in found, key
     assert len(found) > 100
 
