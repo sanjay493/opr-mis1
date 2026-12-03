@@ -10,7 +10,8 @@ const API = process.env.NEXT_PUBLIC_API_URL || '';
 const PLANTS = ['BSP', 'DSP', 'RSP', 'BSL', 'ISP', 'ASP', 'SSP', 'VISL'];
 
 // { value: db_item, label } — kept in sync with backend api_capacity.py's
-// CAPACITY_ITEMS / page4.py's PAGE4_ITEMS `has_capacity` flags.
+// CAPACITY_ITEMS / page4.py's PAGE4_ITEMS `has_capacity` flags. Each plant's
+// mills come from the API (mill_items, from abp_mills.py's mill list).
 const ITEMS = [
   { value: 'Hot Metal', label: 'Hot Metal' },
   { value: 'Total Crude Steel', label: 'Crude Steel' },
@@ -51,17 +52,39 @@ function emptyDraft(defaults = {}) {
   };
 }
 
-function EntryFields({ draft, setDraft }) {
+// The plant's mills as { value, label } options.
+const millOptions = (millItems, plant) =>
+  (millItems[plant] || []).map(m => ({ value: m.item, label: `${m.label} (${m.item})` }));
+
+function ItemOptions({ mills }) {
+  return (
+    <>
+      {ITEMS.map(it => <option key={it.value} value={it.value}>{it.label}</option>)}
+      {mills.length > 0 && (
+        <optgroup label="Mills">
+          {mills.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+        </optgroup>
+      )}
+    </>
+  );
+}
+
+function EntryFields({ draft, setDraft, millItems }) {
+  const setPlant = plant => setDraft(d => {
+    // a mill item belongs to one plant: fall back to the first main item
+    const ok = ITEMS.some(it => it.value === d.item) || millOptions(millItems, plant).some(m => m.value === d.item);
+    return { ...d, plant, item: ok ? d.item : ITEMS[0].value };
+  });
   return (
     <>
       <td style={S.TD}>
-        <select style={S.SEL} value={draft.plant} onChange={e => setDraft(d => ({ ...d, plant: e.target.value }))}>
+        <select style={S.SEL} value={draft.plant} onChange={e => setPlant(e.target.value)}>
           {PLANTS.map(p => <option key={p} value={p}>{p}</option>)}
         </select>
       </td>
       <td style={S.TD}>
         <select style={S.SEL} value={draft.item} onChange={e => setDraft(d => ({ ...d, item: e.target.value }))}>
-          {ITEMS.map(it => <option key={it.value} value={it.value}>{it.label}</option>)}
+          <ItemOptions mills={millOptions(millItems, draft.plant)} />
         </select>
       </td>
       <td style={S.TD}>
@@ -86,7 +109,8 @@ function validateDraft(draft) {
   if (!draft.item) return 'Item is required';
   if (!draft.effective_month) return 'Effective month is required';
   const cap = Number(draft.annual_capacity);
-  if (!draft.annual_capacity || !(cap > 0)) return 'Annual capacity must be greater than 0';
+  // 0 = shut down / decommissioned
+  if (draft.annual_capacity === '' || !(cap >= 0)) return 'Annual capacity must be 0 or more';
   return null;
 }
 
@@ -100,7 +124,7 @@ function draftPayload(draft) {
   };
 }
 
-function AddEntryForm({ defaults, onAdded, onCancel }) {
+function AddEntryForm({ defaults, millItems, onAdded, onCancel }) {
   const [draft, setDraft] = useState(() => emptyDraft(defaults));
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState(null);
@@ -125,7 +149,7 @@ function AddEntryForm({ defaults, onAdded, onCancel }) {
 
   return (
     <tr style={{ backgroundColor: '#eff6ff' }}>
-      <EntryFields draft={draft} setDraft={setDraft} />
+      <EntryFields draft={draft} setDraft={setDraft} millItems={millItems} />
       <td style={{ ...S.TD, textAlign: 'center', whiteSpace: 'nowrap' }}>
         <button onClick={handleAdd} disabled={saving}
           style={{ ...S.BTN_SM, backgroundColor: '#10b981', color: '#fff', marginRight: 6 }}>
@@ -138,7 +162,7 @@ function AddEntryForm({ defaults, onAdded, onCancel }) {
   );
 }
 
-function EntryRow({ row, onChanged }) {
+function EntryRow({ row, millItems, onChanged }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => ({
     plant: row.plant_name, item: row.item_name, effective_month: row.effective_month,
@@ -182,7 +206,7 @@ function EntryRow({ row, onChanged }) {
   if (editing) {
     return (
       <tr style={{ backgroundColor: '#fffbeb' }}>
-        <EntryFields draft={draft} setDraft={setDraft} />
+        <EntryFields draft={draft} setDraft={setDraft} millItems={millItems} />
         <td style={{ ...S.TD, textAlign: 'center', whiteSpace: 'nowrap' }}>
           <button onClick={handleSave} disabled={busy}
             style={{ ...S.BTN_SM, backgroundColor: '#10b981', color: '#fff', marginRight: 6 }}>
@@ -195,7 +219,8 @@ function EntryRow({ row, onChanged }) {
     );
   }
 
-  const itemLabel = ITEMS.find(it => it.value === row.item_name)?.label || row.item_name;
+  const itemLabel = [...ITEMS, ...millOptions(millItems, row.plant_name)]
+    .find(it => it.value === row.item_name)?.label || row.item_name;
 
   return (
     <tr>
@@ -222,6 +247,7 @@ function AnnualCapacityDataEntryPageInner() {
   const [loading, setLoading]         = useState(false);
   const [status, setStatus]           = useState(null);
   const [adding, setAdding]           = useState(false);
+  const [millItems, setMillItems]     = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -234,6 +260,7 @@ function AnnualCapacityDataEntryPageInner() {
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
       setRows(data.rows || []);
+      setMillItems(data.mill_items || {});
     } catch (err) {
       setStatus({ type: 'error', text: `Load failed: ${err.message}` });
     } finally {
@@ -255,7 +282,9 @@ function AnnualCapacityDataEntryPageInner() {
           </h2>
           <span style={{ fontSize: 13, color: '#5f6368' }}>
             Rated annual capacity ('000 T/yr) per plant/item, used to compute the Capacity and CU% (Capacity
-            Utilisation %) columns on the Plant Wise Performance of Main Items page. By default, one entry
+            Utilisation %) columns on the Plant Wise Performance of Main Items page and the Parliament
+            Annexure-II; a mill&apos;s capacity feeds the ABP Mills and Mills Performance reports (0 = shut down).
+            By default, one entry
             (dated to FY-start) covers the whole FY — add another entry with a later Effective Month only
             when a mid-year commissioning/decommissioning actually changes the rated capacity; from that
             month onward the new rate applies, and it carries forward until the next change or FY entry.
@@ -278,7 +307,9 @@ function AnnualCapacityDataEntryPageInner() {
           <select value={itemFilter} onChange={e => setItemFilter(e.target.value)}
             style={{ padding: '7px 10px', fontSize: 14, border: '1px solid #d1d5db', borderRadius: 4 }}>
             <option value="">All items</option>
-            {ITEMS.map(it => <option key={it.value} value={it.value}>{it.label}</option>)}
+            <ItemOptions mills={plantFilter ? millOptions(millItems, plantFilter)
+              : [...new Map(Object.keys(millItems).flatMap(p => millOptions(millItems, p))
+                  .map(m => [m.value, { value: m.value, label: m.value }])).values()]} />
           </select>
 
           <button onClick={() => setAdding(true)} disabled={adding} style={{
@@ -322,6 +353,7 @@ function AnnualCapacityDataEntryPageInner() {
               <tbody>
                 {adding && (
                   <AddEntryForm defaults={{ plant: plantFilter || 'BSP', item: itemFilter || ITEMS[0].value }}
+                    millItems={millItems}
                     onAdded={() => { setAdding(false); load(); }}
                     onCancel={() => setAdding(false)} />
                 )}
@@ -333,7 +365,7 @@ function AnnualCapacityDataEntryPageInner() {
                   </tr>
                 )}
                 {rows.map(row => (
-                  <EntryRow key={row.id} row={row} onChanged={load} />
+                  <EntryRow key={row.id} row={row} millItems={millItems} onChanged={load} />
                 ))}
               </tbody>
             </table>

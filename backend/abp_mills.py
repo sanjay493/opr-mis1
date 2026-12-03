@@ -3,8 +3,8 @@
 Finished Steel, Semis, Saleable Steel and % Finished Steel, and the same four
 rows for the five plants together.
 
-Columns: installed capacity (the sheet's figure for a mill; item_capacity for
-Finished Steel), the four previous FYs' actuals, the best FY before the selected
+Columns: installed capacity (item_capacity at the FY's last month: a mill's
+first item, or Finished Steel), the four previous FYs' actuals, the best FY before the selected
 one, and for the selected FY its ABP (the monthly APP), Likely and best month.
   Likely = actual to date + running month's OP + remaining months' APP, as in
   abp_projection.py. An item with no OP for the running month uses APP.
@@ -24,29 +24,30 @@ from constants import FIVE_PLANTS
 from repo import production as rp
 from repo.capacity import get_effective_capacity
 
-# plant -> (name of its semis row, [(mill, DB items summed, sheet capacity)])
+# plant -> (name of its semis row, [(mill, DB items summed)]). A mill's installed
+# capacity is item_capacity's entry for its first item (Data Entry > Annual Capacity).
 MILLS = {
     "BSP": ("Semis", [
-        ("WRM", ["WIRERODS"], 550), ("MM", ["MM"], 750), ("PM", ["PLATEMILL"], 1000),
-        ("BRM", ["BARS&RODMILL"], 900), ("RSM", ["RSM_RAIL"], 500), ("URM", ["URM_RAIL"], 1200),
+        ("WRM", ["WIRERODS"]), ("MM", ["MM"]), ("PM", ["PLATEMILL"]),
+        ("BRM", ["BARS&RODMILL"]), ("RSM", ["RSM_RAIL"]), ("URM", ["URM_RAIL"]),
     ]),
     "DSP": ("Semis", [
-        ("MM", ["MM"], 360), ("SM(150)", ["SM"], 0), ("MSM", ["MSM"], 1000), ("WAP", ["WAP"], 32),
-        ("SPU Kandrori", [], None), ("SPU Jagdishpur", ["SPU Jagdishpur"], None),
+        ("MM", ["MM"]), ("SM(150)", ["SM"]), ("MSM", ["MSM"]), ("WAP", ["WAP"]),
+        ("SPU Kandrori", []), ("SPU Jagdishpur", ["SPU Jagdishpur"]),
     ]),
     "RSP": ("Semis", [
-        ("HSM-2 total HR Coils", ["HSM-2 Total HR Coil"], 2940),
-        ("HSM-2(Coils/Plts/shts)", ["HSM-2 HR Coil (Sale)", "HSM-2 HR Plate"], 2681),
-        ("NPM", ["NPM Plate"], 920), ("PM", ["OPM Plate"], 500), ("ERW", ["ERW Pipes"], 75),
-        ("SW", ["SW Pipes"], 55), ("CRNO", ["CRNO Coils"], 75), ("GP/GC Sheets(120)", [], 0),
+        ("HSM-2 total HR Coils", ["HSM-2 Total HR Coil"]),
+        ("HSM-2(Coils/Plts/shts)", ["HSM-2 HR Coil (Sale)", "HSM-2 HR Plate"]),
+        ("NPM", ["NPM Plate"]), ("PM", ["OPM Plate"]), ("ERW", ["ERW Pipes"]),
+        ("SW", ["SW Pipes"]), ("CRNO", ["CRNO Coils"]), ("GP/GC Sheets(120)", []),
     ]),
     "BSL": ("Slabs", [
-        ("HSM", ["HSM Total HR Coil"], 4500), ("HR Coil for Sale", ["HSM HR Coil (Sale)"], None),
-        ("HR Plate/sheet", ["HSM HR Plate", "HR Sheet"], None),
-        ("CRM-1&2", ["CR(1&2) Total Saleable"], 1200), ("CRM-3", ["CR III Total Saleable"], 1200),
+        ("HSM", ["HSM Total HR Coil"]), ("HR Coil for Sale", ["HSM HR Coil (Sale)"]),
+        ("HR Plate/sheet", ["HSM HR Plate", "HR Sheet"]),
+        ("CRM-1&2", ["CR(1&2) Total Saleable"]), ("CRM-3", ["CR III Total Saleable"]),
     ]),
     "ISP": ("Semis", [
-        ("WRM", ["WRMILL"], 550), ("Bar Mill", ["BARMILL"], 900), ("USM", ["USMILL"], 850),
+        ("WRM", ["WRMILL"]), ("Bar Mill", ["BARMILL"]), ("USM", ["USMILL"]),
     ]),
 }
 FINISHED, SALEABLE = "Finished Steel", "Saleable Steel"
@@ -90,7 +91,7 @@ def build(fy_start):
     history_fys = list(range(FIRST_FY, fy_start))
     history = {y: fy_months(y) for y in history_fys}
     all_months = [m for y in history_fys for m in history[y]] + months
-    db_items = sorted({i for _, mills in MILLS.values() for _, items, _ in mills for i in items} | {FINISHED, SALEABLE})
+    db_items = sorted({i for _, mills in MILLS.values() for _, items in mills for i in items} | {FINISHED, SALEABLE})
 
     def index(rows):
         return {(m, p.upper(), i.lower()): v for (m, p, i), v in rows.items()}
@@ -144,7 +145,9 @@ def build(fy_start):
     plants = []
     per_plant = {}
     for plant, (semis_label, mills) in MILLS.items():
-        rows = [row(plant, label, "mill", items, cap) for label, items, cap in mills]
+        rows = [row(plant, label, "mill", items,
+                    get_effective_capacity(plant, items[0], months[-1]) if items else None)
+                for label, items in mills]
         finished = row(plant, FINISHED, "finished", [FINISHED],
                        get_effective_capacity(plant, FINISHED, months[-1]))
         saleable = row(plant, SALEABLE, "saleable", [SALEABLE], None)

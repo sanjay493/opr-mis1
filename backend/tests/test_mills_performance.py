@@ -37,7 +37,9 @@ def fake_values(months, plants, items, measure):
 def fake(monkeypatch):
     monkeypatch.setattr(mp.rp, "values", fake_values)
     caps = {("BSP", "Finished Steel"): 4900.0, ("BSP", "WIRERODS"): 600.0}
-    monkeypatch.setattr(mp.rcap, "get_effective_capacity", lambda p, i, m: caps.get((p, i)))
+    monkeypatch.setattr(mp.rcap, "get_effective_capacity",
+                        lambda p, i, m: 1000.0 if (p, i) == ("BSP", "PLATEMILL") and m == "2027-03"
+                        else caps.get((p, i)))
 
 
 def _mill(rep, plant, mill):
@@ -54,10 +56,11 @@ def test_columns_and_mills(fake):
     assert rep["plants"][0]["capacity"] == "4900" and rep["plants"][1]["capacity"] is None
 
 
-def test_capacity_db_over_sheet(fake):
+def test_capacity_from_the_db_at_fy_end(fake):
     rep = mp.build(FY)
     assert _mill(rep, "BSP", "WRM")["capacity"] == "600"
-    assert _mill(rep, "BSP", "PM")["capacity"] == "1300 (1000)"
+    assert _mill(rep, "BSP", "PM")["capacity"] == "1000"     # read at FY end (2027-03)
+    assert _mill(rep, "BSP", "MM")["capacity"] is None       # no entry: blank
 
 
 def test_values_totals_and_blanks(fake):

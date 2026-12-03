@@ -23,39 +23,40 @@ import app_actual_trend as trend
 from repo import capacity as rcap
 from repo import production as rp
 
-# (plant, plant note, [(mill, DB items summed, sheet capacity)])
+# (plant, plant note, [(mill, DB items summed)]). A mill's capacity is
+# item_capacity's entry for its first item (Data Entry > Annual Capacity).
 MILLS = [
     ("BSP", "", [
-        ("WRM", ["WIRERODS"], "550"),
-        ("MM", ["MM"], "750"),
-        ("BRM", ["BARS&RODMILL"], "900"),
-        ("RSM", ["RSM_RAIL"], "850 (500)"),
-        ("URM", ["URM_RAIL"], "1200"),
-        ("PM", ["PLATEMILL"], "1300 (1000)"),
+        ("WRM", ["WIRERODS"]),
+        ("MM", ["MM"]),
+        ("BRM", ["BARS&RODMILL"]),
+        ("RSM", ["RSM_RAIL"]),
+        ("URM", ["URM_RAIL"]),
+        ("PM", ["PLATEMILL"]),
     ]),
     ("DSP", "(excluding SM)", [
-        ("Section Mill", ["SM"], "150"),
-        ("MSM", ["MSM"], "1000"),
-        ("MM", ["MM"], "360"),
-        ("W&A", ["WAP"], "32"),
+        ("Section Mill", ["SM"]),
+        ("MSM", ["MSM"]),
+        ("MM", ["MM"]),
+        ("W&A", ["WAP"]),
     ]),
     ("RSP", "", [
-        ("PM", ["OPM Plate"], "500"),
-        ("NPM", ["NPM Plate"], "920"),
-        ("HSM-2", ["HSM-2 Total HR Coil"], "2940"),
-        ("ERW", ["ERW Pipes"], "75"),
-        ("SWPP", ["SW Pipes"], "55"),
-        ("SSM", ["CRNO Coils"], "75"),
+        ("PM", ["OPM Plate"]),
+        ("NPM", ["NPM Plate"]),
+        ("HSM-2", ["HSM-2 Total HR Coil"]),
+        ("ERW", ["ERW Pipes"]),
+        ("SWPP", ["SW Pipes"]),
+        ("SSM", ["CRNO Coils"]),
     ]),
     ("BSL", "", [
-        ("HSM", ["HSM Total HR Coil"], "4500"),
-        ("CRM-I/II", ["CR(1&2) Total Saleable"], "1200"),
-        ("CRM-III", ["CR III Total Saleable"], "1200"),
+        ("HSM", ["HSM Total HR Coil"]),
+        ("CRM-I/II", ["CR(1&2) Total Saleable"]),
+        ("CRM-III", ["CR III Total Saleable"]),
     ]),
     ("ISP", "", [
-        ("WRM", ["WRMILL"], "550"),
-        ("BAR Mill", ["BARMILL"], "900"),
-        ("USM", ["USMILL"], "850"),
+        ("WRM", ["WRMILL"]),
+        ("BAR Mill", ["BARMILL"]),
+        ("USM", ["USMILL"]),
     ]),
 ]
 PLANT_CAP_ITEM = "Finished Steel"   # the plant's capacity shown under its name
@@ -85,15 +86,15 @@ def columns(fy_start, cum_upto=None):
     return cols
 
 
-def _capacity(plant, items, month, fallback):
-    v = rcap.get_effective_capacity(plant, items[0], month) if len(items) == 1 else None
-    return fallback if v is None else f"{v:g}"
+def _capacity(plant, items, month):
+    v = rcap.get_effective_capacity(plant, items[0], month) if items else None
+    return None if v is None else f"{v:g}"
 
 
 def build(fy_start):
     months = trend.fy_months(fy_start)
     plants = [p for p, _, _ in MILLS]
-    db_items = sorted({i for _, _, mills in MILLS for _, items, _ in mills for i in items})
+    db_items = sorted({i for _, _, mills in MILLS for _, items in mills for i in items})
 
     def index(measure):
         return {(m, p.upper(), i.lower()): v for (m, p, i), v in rp.values(months, plants, db_items, measure).items()}
@@ -104,12 +105,12 @@ def build(fy_start):
 
     out = []
     for plant, note, mills in MILLS:
-        cap = rcap.get_effective_capacity(plant, PLANT_CAP_ITEM, months[0])
+        cap = rcap.get_effective_capacity(plant, PLANT_CAP_ITEM, months[-1])   # at FY end
         rows = []
-        for mill, items, cap_label in mills:
+        for mill, items in mills:
             by_month = {kind: {m: trend._sum([src[kind].get((m, plant.upper(), i.lower())) for i in items])
                                for m in months} for kind in ("plan", "act")}
-            r = {"mill": mill, "capacity": _capacity(plant, items, months[0], cap_label)}
+            r = {"mill": mill, "capacity": _capacity(plant, items, months[-1])}
             for kind in ("plan", "act"):
                 r[kind] = [trend._sum([by_month[kind][m] for m in c["months"]]) for c in cols]
             r["pct"] = [trend._pct(a, p) for a, p in zip(r["act"], r["plan"])]

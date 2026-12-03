@@ -2,7 +2,8 @@
 Annual item-capacity API — rated annual capacity per plant/item, with a
 mid-FY change history (commissioning/decommissioning), consumed by page4.py
 to compute the "Capacity" column and CU% (Capacity Utilisation %) on the
-Plant Wise Performance of Main Items page.
+Plant Wise Performance of Main Items page, by the Parliament Annexure-II
+page, and (mill items) by the ABP Mills and Mills Performance reports.
 
 Endpoints:
   GET    /api/capacity            – list entries, filtered by plant/item
@@ -17,6 +18,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from abp_mills import MILLS
 from repo import capacity as rcap
 
 router = APIRouter(prefix="/api/capacity", tags=["capacity"])
@@ -30,6 +32,11 @@ CAPACITY_ITEMS = ["Hot Metal", "Total Crude Steel", "Saleable Steel", "Finished 
 # sum of their member plants' own entries, never entered directly.
 CAPACITY_PLANTS = ["BSP", "DSP", "RSP", "BSL", "ISP", "ASP", "SSP", "VISL"]
 
+# Each plant's mills, as abp_mills.py lists them: a mill's capacity is held on
+# its first DB item. {plant: [{"item", "label"}]}
+MILL_ITEMS = {plant: [{"item": items[0], "label": label} for label, items in mills if items]
+              for plant, (_, mills) in MILLS.items()}
+
 
 def _validate_month(effective_month: str):
     try:
@@ -42,8 +49,9 @@ def _validate_month(effective_month: str):
 def _validate_plant_item(plant: str, item: str):
     if plant not in CAPACITY_PLANTS:
         raise HTTPException(400, f"plant must be one of {CAPACITY_PLANTS}")
-    if item not in CAPACITY_ITEMS:
-        raise HTTPException(400, f"item must be one of {CAPACITY_ITEMS}")
+    mills = [m["item"] for m in MILL_ITEMS.get(plant, [])]
+    if item not in CAPACITY_ITEMS and item not in mills:
+        raise HTTPException(400, f"item must be one of {CAPACITY_ITEMS + mills} for {plant}")
 
 
 class CapacityCreate(BaseModel):
@@ -79,15 +87,15 @@ def _editor_email(request: Request) -> str:
 @router.get("")
 async def list_capacity(plant: Optional[str] = Query(None), item: Optional[str] = Query(None)):
     rows = rcap.list_capacity_entries(plant=plant, item=item)
-    return {"rows": rows, "items": CAPACITY_ITEMS, "plants": CAPACITY_PLANTS}
+    return {"rows": rows, "items": CAPACITY_ITEMS, "plants": CAPACITY_PLANTS, "mill_items": MILL_ITEMS}
 
 
 @router.post("")
 async def create_capacity(body: CapacityCreate, request: Request):
     _validate_plant_item(body.plant, body.item)
     _validate_month(body.effective_month)
-    if body.annual_capacity <= 0:
-        raise HTTPException(400, "annual_capacity must be greater than 0")
+    if body.annual_capacity < 0:   # 0 = shut down / decommissioned
+        raise HTTPException(400, "annual_capacity must be 0 or more")
     try:
         new_id = rcap.save_capacity_entry(
             plant=body.plant, item=body.item, effective_month=body.effective_month,
@@ -123,8 +131,8 @@ async def update_capacity(entry_id: int, body: CapacityUpdate, request: Request)
     if "effective_month" in fields:
         _validate_month(fields["effective_month"])
 
-    if "annual_capacity" in fields and fields["annual_capacity"] <= 0:
-        raise HTTPException(400, "annual_capacity must be greater than 0")
+    if "annual_capacity" in fields and fields["annual_capacity"] < 0:
+        raise HTTPException(400, "annual_capacity must be 0 or more")
 
     if "reason" in fields:
         fields["reason"] = (fields["reason"] or "").strip()

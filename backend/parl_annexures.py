@@ -19,8 +19,9 @@ Past FYs up to 2021-22 come from parl_annexures_history.json (hard-coded
 from the workbook), from 2022-23 (the JSON's "db_from_fy") from the DB (a
 full FY; techno: the March till_month; SAIL / SAIL-5PL -- actual, and
 Annexure-II's Cap. / APP / MoU -- the sum of the plants shown). The JSON holds nothing the DB gives: for a DB year only the
-figures the DB lacks ("db_gaps": capacity, APP and MoU before 2026-27,
-Pig Iron months). Each row says which figures are hard-coded ("hard"). The period, its CPLY and
+figures the DB lacks ("db_gaps": APP and MoU before 2026-27,
+Pig Iron months). Annexure-II's Cap. is always item_capacity's, every FY
+(seeded from the workbook by scripts/v2/migrate_seed_capacity_history_and_mills.sql). Each row says which figures are hard-coded ("hard"). The period, its CPLY and
 the annual APP / MoU are always from the DB: production_monthly (actual,
 abp, mou; SAIL = sum of the plants) and item_capacity; the period's
 APP and MoU are the sums of its months, its Cap. the annual figure x days
@@ -419,9 +420,11 @@ def production_performance(month: str, years: int = 5) -> dict:
         for f in past:
             rec = jplants.get(plant, {}).get(f)
             if not from_db(f) and rec is not None:
-                rows.append({"kind": "fy", "label": f, "source": "history",
-                             "values": {k: dict(rec[k]) for k, _ in PP_ITEMS},
-                             "hard": {k: ["cap", "app", "mou", "actual"] for k, _ in PP_ITEMS}})
+                values = {k: dict(rec[k]) for k, _ in PP_ITEMS}
+                for k, v in values.items():   # Cap. is item_capacity's; %CU stays the workbook's
+                    v["cap"] = target(plant, k, f, "cap")[0]
+                rows.append({"kind": "fy", "label": f, "source": "mixed", "values": values,
+                             "hard": {k: ["app", "mou", "actual"] for k, _ in PP_ITEMS}})
                 continue
             fm, values, hard = fy_months(f), {}, {}
             for k, _ in PP_ITEMS:

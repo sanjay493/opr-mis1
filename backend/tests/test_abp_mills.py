@@ -72,9 +72,16 @@ def fake_op(months, plants):
 def fake(monkeypatch):
     monkeypatch.setattr(t.rp, "values", fake_values)
     monkeypatch.setattr(t.rp, "op_plan_month_rows", fake_op)
-    monkeypatch.setattr(t, "get_effective_capacity",
-                        lambda p, i, m: {"BSP": 4900.0, "DSP": 1392.0, "RSP": 4306.0, "BSL": 4200.0, "ISP": 2300.0}[p]
-                        if m >= "2026-04" else None)
+    monkeypatch.setattr(t, "get_effective_capacity", fake_capacity)
+
+
+def fake_capacity(plant, item, month):
+    """item_capacity: Finished Steel from 2026-04; BSP's Plate Mill 1300, then
+    1000 from 2026-04; RSP's HSM-2 mill on its first item."""
+    if item == "Finished Steel":
+        return {"BSP": 4900.0, "DSP": 1392.0, "RSP": 4306.0, "BSL": 4200.0, "ISP": 2300.0}[plant] if month >= "2026-04" else None
+    return {("BSP", "PLATEMILL"): 1000.0 if month >= "2026-04" else 1300.0,
+            ("BSP", "WIRERODS"): 550.0, ("RSP", "HSM-2 HR Coil (Sale)"): 2681.0}.get((plant, item))
 
 
 def _plant(rep, name):
@@ -172,12 +179,15 @@ def test_five_plants_add_up_and_their_best_is_a_common_full_fy(fake):
     assert _row(rep, "5 Plants", "Semis for sale")["likely"] == 5 * 360.0
 
 
-def test_capacity_comes_from_the_format_for_mills_and_the_db_for_finished_steel(fake):
+def test_capacity_is_the_dbs_at_fy_end_for_mills_and_finished_steel(fake):
     rep = t.build(2026)
     assert _row(rep, "BSP", "PM")["capacity"] == 1000.0
     assert _row(rep, "BSP", "Finished Steel")["capacity"] == 4900.0
+    assert _row(rep, "RSP", "HSM-2(Coils/Plts/shts)")["capacity"] == 2681.0   # first item's entry
+    assert _row(rep, "BSP", "MM")["capacity"] is None                         # no entry: blank
+    assert _row(rep, "RSP", "GP/GC Sheets(120)")["capacity"] is None          # no DB item
     assert _row(t.build(2025), "BSP", "Finished Steel")["capacity"] is None
-    assert _row(t.build(2025), "BSP", "PM")["capacity"] == 1000.0
+    assert _row(t.build(2025), "BSP", "PM")["capacity"] == 1300.0             # before the 2026-04 cut
 
 
 def test_a_completed_fy_is_likely_its_actual_with_no_plan(fake):

@@ -74,7 +74,9 @@ def _pp(ws):
                 vals["mou"] = None
             rec[item] = vals
         if _FY.match(year):
-            plants.setdefault(plant, {})[year] = rec
+            # Cap. lives in item_capacity, not here (the workbook's %CU is kept, like %Ful / %Gr)
+            plants.setdefault(plant, {})[year] = {i: {k: x for k, x in v.items() if k != "cap"}
+                                                  for i, v in rec.items()}
         elif "Plan" in year:
             fy = year[:7]
             plan.setdefault(fy, {})[plant] = {i: {k: v[k] for k in ("cap", "app", "mou")}
@@ -163,16 +165,16 @@ def _th(ws):
 DB_FROM_FY = "2022-23"
 
 # Corrections to the workbook, applied to db_gaps (report -> plant -> FY ->
-# item -> field -> value). VISL's Saleable Steel capacity for 2025-26 is
-# blank in the workbook; it is 98 ('000 T).
+# item -> field -> value). (The one there was, VISL's 2025-26 Saleable Steel
+# capacity of 98, is in item_capacity now with all the other capacities.)
 CORRECTIONS = {
-    "production_performance": {"VISL": {"2025-26": {"ss": {"cap": 98.0}}}},
+    "production_performance": {},
 }
 
 
 def _split(pp_plants, ph_hist, th_hist, cutoff):
     """Keep FYs before `cutoff` as they are; from it on keep only what the
-    DB cannot give (db_gaps): Annexure-II Cap. / APP / MoU (and an Actual
+    DB cannot give (db_gaps): Annexure-II APP / MoU (and an Actual
     the DB lacks a month of), a plant's production / techno figure the DB
     lacks. Totals (SAIL, SAIL-5PL) are not kept for those years: the report
     adds them up from the plants it shows."""
@@ -192,7 +194,7 @@ def _split(pp_plants, ph_hist, th_hist, cutoff):
             rec = years.pop(f)
             keep = {}
             for item, v in rec.items():
-                g = {k: v[k] for k in ("cap", "app", "mou") if v.get(k) is not None}
+                g = {k: v[k] for k in ("app", "mou") if v.get(k) is not None}
                 if (plant not in totals and v.get("actual") is not None
                         and not pa._complete(prod, plant, item, pa.fy_months(f))):
                     g["actual"] = v["actual"]
@@ -248,8 +250,9 @@ def build(xlsx: str, cutoff: str = DB_FROM_FY) -> dict:
                  "scripts/build_parl_annexures_history.py. Only figures that are NOT taken from "
                  "the DB are kept here: every FY before db_from_fy (production_performance, "
                  "production_history, techno_history), and in db_gaps the figures of later FYs "
-                 "the DB does not hold (Annexure-II Cap. / APP / MoU before 2026-27, Pig Iron "
-                 "for months the DB lacks). Everything else is read from the DB. Units: '000 T; "
+                 "the DB does not hold (Annexure-II APP / MoU before 2026-27, Pig Iron "
+                 "for months the DB lacks). Everything else is read from the DB, Annexure-II "
+                 "capacity included (item_capacity). Units: '000 T; "
                  "techno: T/CuM/day, Kg/thm, Gcal/tcs. null = blank / '-' in the workbook. "
                  "reference_periods holds the workbook's own current-period figures, used only "
                  "by the data check (never shown)."),
