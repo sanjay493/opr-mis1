@@ -94,9 +94,9 @@
                border-collapse) separates it from the body instead. #}
             {# Highlight bg + contrast-text pairs, all from colors_config.json
                techno_tep_* (one place for every techno page). #}
-            {% set _tgt_st = 'background:' ~ colors.techno_tep_target_bg ~ ';color:' ~ colors.techno_tep_target_text ~ ';' %}
-            {% set _mon_st = 'background:' ~ colors.techno_tep_month_bg ~ ';color:' ~ colors.techno_tep_month_text ~ ';' %}
-            {% set _cum_st = 'background:' ~ colors.techno_tep_cum_bg ~ ';color:' ~ colors.techno_tep_cum_text ~ ';' %}
+            {% set _tgt_st = 'background:' ~ colors.techno_tep_target_bg ~ ';color:' ~ colors.text_black ~ ';' %}
+            {% set _mon_st = 'background:' ~ colors.techno_tep_month_bg ~ ';color:' ~ colors.text_black ~ ';' %}
+            {% set _cum_st = 'background:' ~ colors.techno_tep_cum_bg ~ ';color:' ~ colors.text_black ~ ';' %}
             <thead style="color:{{ colors.techno_tep_header_text }};border-bottom:1.5px solid {{ colors.border_black }};">
               <tr>
                 {% if _is_major %}
@@ -169,7 +169,7 @@
                  (color inherits to every <td>; only the highlighted
                  columns' cells set their own pair and win there). #}
               {% set _row_bg = ('background:' ~ colors.techno_tep_total_row_bg ~ ';') if _bold_row else '' %}
-              {% set _row_color = ('color:' ~ colors.techno_tep_total_row_text ~ ';') if _bold_row else '' %}
+              {% set _row_color = ('color:' ~ colors.text_black ~ ';') if _bold_row else '' %}
               <tr style="{{ _row_bg }}{{ _row_color }}">
                 {% if loop.first %}
                 {% if _is_major %}
