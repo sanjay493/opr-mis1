@@ -15,6 +15,10 @@ const MONTH_NUM = {
   May: '05', June: '06', July: '07', August: '08',
   September: '09', October: '10', November: '11', December: '12',
 };
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
 const YEAR_RANGE_START = 2000;
 const _now = new Date();
 const CURRENT_FY_END_YEAR = (_now.getMonth() >= 3 ? _now.getFullYear() : _now.getFullYear() - 1) + 1;
@@ -41,6 +45,46 @@ function SteelSalesHighlightsInner() {
   const [meta, setMeta] = useState(null);
 
   const reportMonth = `${year}-${MONTH_NUM[monthName]}`;
+
+  // Copy-from-month source: the month before the report month unless the user picks another.
+  const [srcPick, setSrcPick] = useState(null);
+  const [copying, setCopying] = useState(false);
+
+  const prevIdx = (Number(MONTH_NUM[monthName]) + 10) % 12;
+  const prevYear = String(MONTH_NUM[monthName] === '01' ? Number(year) - 1 : Number(year));
+  const srcMonthName = srcPick?.monthName ?? MONTH_NAMES[prevIdx];
+  const srcYear = srcPick?.year ?? prevYear;
+  const setSrcMonthName = (m) => setSrcPick({ monthName: m, year: srcYear });
+  const setSrcYear = (y) => setSrcPick({ monthName: srcMonthName, year: y });
+
+  const srcMonth = `${srcYear}-${MONTH_NUM[srcMonthName]}`;
+
+  const handleCopy = async () => {
+    if (srcMonth === reportMonth) {
+      setStatus({ type: 'error', text: 'Pick a different month to copy from.' });
+      return;
+    }
+    const hasContent = [...monthItems, ...ytdItems].some((s) => s.trim());
+    if (hasContent && !window.confirm(`Replace the bullets below with those from ${srcMonthName} ${srcYear}?`)) return;
+    setCopying(true);
+    setStatus(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/steel-sales-highlights?report_month=${srcMonth}`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.detail || 'Load failed');
+      if (!json.month_items?.length && !json.ytd_items?.length) {
+        setStatus({ type: 'error', text: `No highlights saved for ${srcMonthName} ${srcYear}.` });
+        return;
+      }
+      setMonthItems(json.month_items?.length ? json.month_items : ['']);
+      setYtdItems(json.ytd_items?.length ? json.ytd_items : ['']);
+      setStatus({ type: 'success', text: `Copied from ${srcMonthName} ${srcYear}. Edit the figures, then Save.` });
+    } catch (err) {
+      setStatus({ type: 'error', text: err.message });
+    } finally {
+      setCopying(false);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -135,12 +179,23 @@ function SteelSalesHighlightsInner() {
         <SaveButton saving={saving} dirty={!loading} onClick={handleSave} />
       </>}>
         <Field label="Report month" htmlFor="ssh-month">
-          <select id="ssh-month" className={es.control} value={monthName} onChange={(e) => setMonthName(e.target.value)}>
+          <select id="ssh-month" className={es.control} value={monthName} onChange={(e) => { setMonthName(e.target.value); setSrcPick(null); }}>
             {MONTHS.map((m) => <option key={m}>{m}</option>)}
           </select>
-          <select className={es.control} value={year} onChange={(e) => setYear(e.target.value)} aria-label="Year">
+          <select className={es.control} value={year} onChange={(e) => { setYear(e.target.value); setSrcPick(null); }} aria-label="Year">
             {YEARS.map((y) => <option key={y}>{y}</option>)}
           </select>
+        </Field>
+        <Field label="Copy from" htmlFor="ssh-src-month">
+          <select id="ssh-src-month" className={es.control} value={srcMonthName} onChange={(e) => setSrcMonthName(e.target.value)}>
+            {MONTHS.map((m) => <option key={m}>{m}</option>)}
+          </select>
+          <select className={es.control} value={srcYear} onChange={(e) => setSrcYear(e.target.value)} aria-label="Copy from year">
+            {YEARS.map((y) => <option key={y}>{y}</option>)}
+          </select>
+          <button type="button" className={wb.btn} onClick={handleCopy} disabled={copying || loading}>
+            {copying ? 'Copying…' : 'Copy'}
+          </button>
         </Field>
       </ContextBar>
 
