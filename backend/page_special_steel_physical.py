@@ -14,7 +14,9 @@ cur-FY YTD block Apr-<report month> (APP · Actual · %FF · CPLY · %Growth).
 Years are shown yy-yy.
 
 Data sources:
-  - Capacity / notes / IPT list: the editable tables special_steel_phys_meta
+  - Capacity: operating capacity (item_capacity, /data-entry/annual-capacity)
+    for Crude / Saleable, else special_steel_phys_meta.
+  - Notes / IPT list: the editable tables special_steel_phys_meta
     / _note / special_steel_ipt_requirement (seeded by
     scripts/backfill_special_steel_physical.py, maintained via
     /data-entry/special-steel-physical and /data-entry/special-steel-ipt).
@@ -42,6 +44,7 @@ import month_utils
 import hardcoded_loader
 from repo import production as rp
 from repo import ipt as ript
+from repo.capacity import get_effective_capacity
 import re
 
 HISTORY_START_FY_YEAR = 2016  # first history column (16-17); 14-15/15-16 dropped — overflowed the PDF table
@@ -54,6 +57,9 @@ _SERIES_LABEL = {
 # plant code used in production_table / production_plan_table
 _PLANT_DB = {"ASP": "ASP", "SSP": "SSP", "VISP": "VISL"}
 # production_table item_name for each series (Stainless has no clean item)
+# item_capacity item for each series; Stainless / Carbon have none, so they keep
+# the special_steel_phys_meta figure
+_CAPACITY_ITEM = {"CRUDE": "Total Crude Steel", "SALEABLE": "Saleable Steel"}
 _SERIES_ITEM = {
     "CRUDE": "Total Crude Steel", "SALEABLE": "Saleable Steel",
     "CARBON": "Carbon Steel Production",
@@ -276,6 +282,13 @@ def generate_special_steel_physical(report_month: str) -> dict:
         rows = []
         for series in series_here:
             m = meta[(plant, series)]
+            # Capacity: operating capacity from /data-entry/annual-capacity at
+            # the report month, else the stored meta figure.
+            capacity_kt = None
+            if series in _CAPACITY_ITEM:
+                capacity_kt = get_effective_capacity(_PLANT_DB[plant], _CAPACITY_ITEM[series], report_month)
+            if capacity_kt is None:
+                capacity_kt = m["capacity_kt"]
 
             def seed_actual(fy_label):
                 return _t(perf.get((fy_label, plant, series, "actual")))
@@ -319,7 +332,7 @@ def generate_special_steel_physical(report_month: str) -> dict:
 
             rows.append({
                 "series_label": _SERIES_LABEL.get(series, series),
-                "capacity": _fmt(_t(m["capacity_kt"])),
+                "capacity": _fmt(_t(capacity_kt)),
                 "best_actual": _fmt(best_t),
                 "best_year": _yy(best_yr),
                 "history": {_yy(fy): _fmt(hist_val(fy)) for fy in history_fys},
