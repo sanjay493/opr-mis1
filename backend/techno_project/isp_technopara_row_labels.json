@@ -105,7 +105,7 @@
     "General": {
       "coal_to_hm": "Gross Coal to Hot Metal Ratio",
       "specific_energy_consumption": "Sp Energy Consumption",
-      "sp_power_consumption": "Sp Power Consumption",
+      "sp_power_consumption": ["Sp Power Consumption with oxygen plant", "Sp Power Consumption"],
       "sp_water_consumption": "Sp Water Consumption",
       "sp_co2_emission": "Sp. CO2 emission"
     }
