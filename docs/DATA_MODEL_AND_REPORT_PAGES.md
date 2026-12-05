@@ -190,7 +190,7 @@ contain SQL (guard test `tests/test_repo_boundary.py`).
 | `repo/rake.py` | `rake_detention_master`, `rake_detention_monthly`, `rake_detention_summary`, `rake_detention_annual`; `rake_despatch_upload`, `rake_despatch_type`, `rake_despatch_history`, `rake_despatch_month`, `rake_slab_despatch`, `rake_export_despatch`; `rail_loading_monthly`; `iron_ore_rake` |
 | `repo/mines.py` | `mine_group`, `mine`, `mine_material`, `mine_end_use`, `mine_production_monthly`, `mine_despatch_actual_monthly`, `mine_despatch_plan_monthly`, `mine_booked_qty_actual_monthly`, `mine_booked_qty_plan_monthly`, `sail_mines_monthly` |
 | `repo/breakdown.py` | `breakdown`, `capital_repair`, `plant_unit` |
-| `repo/misc.py` | `power_monthly`, `pdf_item_alias`, `macro_indicator_monthly`, `market_price_monthly`, `steel_sector_performance`, `rail_prod_despatch`, `bf_benchmark_external_bf`, `bf_benchmark_external_data`, `bf_benchmark_sail_meta`, `major_unit_daily_record`, `ready_reckoner_page`, `cover_photo`, `report_cover_setting`, `unique_activity`, `unique_activity_tag`, `rmt_month`, `rmt_plan_note`, `rmt_ipt_row`, `rmt_stock_row` (RMT Production Plan manual rows) |
+| `repo/misc.py` | `power_monthly`, `pdf_item_alias`, `macro_indicator_monthly`, `market_price_monthly`, `steel_sector_performance`, `rail_prod_despatch`, `bf_benchmark_external_bf`, `bf_benchmark_external_data`, `bf_benchmark_sail_meta`, `major_unit_daily_record`, `major_unit_daily_history`, `ready_reckoner_page`, `cover_photo`, `report_cover_setting`, `unique_activity`, `unique_activity_tag`, `rmt_month`, `rmt_plan_note`, `rmt_ipt_row`, `rmt_stock_row` (RMT Production Plan manual rows) |
 | `repo/pages.py` | `page_config` |
 | `repo/ops.py` | `app_user`, `allowed_email`, `otp_code`, `activity_log`, `page_visit`, `admin_notification`, `extraction_log`, `todo_job`, `daily_work_log`, `worklog_job_skip`, `data_version` |
 | `repo/version.py`, `repo/conn.py`, `repo/_keys.py`, `repo/v2codec.py` | the write counter, connections, key resolution (`ensure_plant`, `check_month`), and the techno / timestamp codecs |
@@ -294,6 +294,7 @@ Other page tables: `steel_sector_performance` (one PIB release per month, pages 
 | `capital_repair` | annual CR plan rows per plant / FY, with `unit_id`, `unit_type` and actual start / end dates |
 | `breakdown` | unplanned-downtime events; `capital_repair_id` is a deliberate non-FK (v1 leaves dangling ids and output depends on that) |
 | `major_unit_daily_record` | `(plant_code, unit_id)` best-record rows (`record_date` stays free text) |
+| `major_unit_daily_history` | `(plant_code, unit_id, record_date)` records replaced by a newer one; the Annexure-3 page uses them for earlier report months |
 | `bf_benchmark_sail_meta` | `(plant_code, unit_id)` → working volume of SAIL's large BFs |
 | `bf_benchmark_external_bf`, `bf_benchmark_external_data` | non-SAIL BF registry and its figures per FY (`fy`) |
 

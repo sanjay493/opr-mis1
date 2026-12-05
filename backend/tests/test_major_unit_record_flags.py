@@ -23,6 +23,7 @@ def test_this_month_vs_rest_of_fy(monkeypatch):
     monkeypatch.setattr(mur, "best_for_unit", lambda cur, plant, items, is_rate, upto_month=None: best[items[0]])
     monkeypatch.setattr(mur, "_fmt_pair", lambda pair: "")
     monkeypatch.setattr(mur.rmisc, "get_major_unit_daily_records_all", lambda: {"BSP": daily})
+    monkeypatch.setattr(mur.rmisc, "get_major_unit_daily_history_all", lambda: {})
 
     p = mur.generate_major_unit_page("BSP", "2026-11")
     bf1, bf2 = p["rows"]
@@ -35,3 +36,13 @@ def test_this_month_vs_rest_of_fy(monkeypatch):
     p = mur.generate_major_unit_page("BSP", "2026-12")                   # nothing set in Dec
     assert p["this_month_label"] == "" and not any(
         r["monthly_this_month"] or r["daily_this_month"] for r in p["rows"])
+
+
+def test_daily_as_of_falls_back_to_the_replaced_record():
+    cur = {"value": 9, "record_date": "2026-12-03"}
+    hist = [{"value": 7, "record_date": "2026-08-10"}, {"value": 5, "record_date": "2025-02-01"}]
+    assert mur._daily_as_of(cur, hist, "2026-12") is cur
+    assert mur._daily_as_of(cur, hist, "2026-11") is hist[0]      # Dec record not in Nov
+    assert mur._daily_as_of(cur, hist, "2026-07") is hist[1]
+    assert mur._daily_as_of(cur, hist, "2024-12") is None
+    assert mur._daily_as_of(cur, hist, None) is cur

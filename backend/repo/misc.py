@@ -404,6 +404,24 @@ def get_major_unit_daily_records_all() -> Dict[str, Dict[str, dict]]:
     return out
 
 
+def get_major_unit_daily_history_all() -> Dict[str, Dict[str, List[dict]]]:
+    """-> {plant_code: {unit_label: [row_dict, ...]}}: the Daily records that
+    were replaced by a newer one (see save_major_unit_daily_record), newest
+    record_date first. Same row shape as get_major_unit_daily_records_all."""
+    conn = connect()
+    cur = conn.cursor()
+    cur.execute("SELECT h.plant_code, pu.unit_code, h.unit_of_measure, h.value, h.record_date, h.remarks, "
+                "h.updated_by FROM major_unit_daily_history h JOIN plant_unit pu ON pu.unit_id = h.unit_id "
+                "ORDER BY h.plant_code, pu.unit_code, h.record_date DESC")
+    out: Dict[str, Dict[str, List[dict]]] = {}
+    for plant, unit, uom, value, record_date, remarks, by in cur.fetchall():
+        out.setdefault(plant, {}).setdefault(unit, []).append(
+            {"plant_code": plant, "unit_label": unit, "unit_of_measure": uom, "value": value,
+             "record_date": record_date, "remarks": remarks, "updated_by": by})
+    conn.close()
+    return out
+
+
 def _stored_unit_id(cur, table, plant, unit):
     """unit_id of the row of `table` (keyed by plant and unit) whose unit
     matches `unit` under ai_ci, as v1's key did; else the unit spelled
@@ -434,6 +452,21 @@ def save_major_unit_daily_record(plant_code: str, unit_label: str, value: Option
         _ver.bump(cur)
         _keys.ensure_plant(cur, plant_code, bump=False)
         unit_id = _stored_unit_id(cur, "major_unit_daily_record", plant_code, unit_label)
+        # Keep the record being replaced, so a report for an earlier month can
+        # still show the best-ever day as it stood then.
+        old = cur.execute(
+            "SELECT unit_of_measure, value, record_date, remarks, updated_by FROM major_unit_daily_record "
+            "WHERE plant_code = %s AND unit_id = %s FOR UPDATE", (plant_code, unit_id)).fetchone()
+        if (old is not None and old[1] is not None and old[2]
+                and (old[1], old[2]) != (value, record_date)):
+            cur.execute("""
+                INSERT INTO major_unit_daily_history
+                    (plant_code, unit_id, record_date, unit_of_measure, value, remarks, updated_by, archived_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                AS new ON DUPLICATE KEY UPDATE
+                    unit_of_measure = new.unit_of_measure, value = new.value, remarks = new.remarks,
+                    updated_by = new.updated_by, archived_at = new.archived_at
+            """, (plant_code, unit_id, old[2], old[0], old[1], old[3], old[4], updated_at))
         cur.execute("""
             INSERT INTO major_unit_daily_record
                 (plant_code, unit_id, unit_of_measure, value, record_date,

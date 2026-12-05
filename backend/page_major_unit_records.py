@@ -399,6 +399,18 @@ def _daily_in_fy(daily, report_fy: int) -> bool:
     return _fy_of(daily["date"]) == report_fy
 
 
+def _daily_as_of(current, history, report_month):
+    """The Daily best-ever row as it stood in `report_month`: the current row,
+    unless it is dated after that month — then the newest replaced record
+    (major_unit_daily_history) dated in or before it, else None."""
+    if not report_month or not current or not current.get("record_date")             or current["record_date"][:7] <= report_month:
+        return current
+    for old in history:                       # newest record_date first
+        if (old.get("record_date") or "")[:7] <= report_month:
+            return old
+    return None
+
+
 def generate_major_unit_page(plant_code: str, report_month: str = None) -> dict:
     """One plant's Annexure-3 page: Unit / Annual Best / Monthly Best /
     Daily Best. Annual/Monthly are computed live from production_table
@@ -410,8 +422,7 @@ def generate_major_unit_page(plant_code: str, report_month: str = None) -> dict:
 
     report_month ('YYYY-MM'): records are as of that month — Annual/Monthly
     ignore later months, and a stored Daily best dated after it is not
-    shown (only the current best-ever day is stored, so the best as of an
-    earlier month isn't known). A record set in report_month's own FY gets
+    shown; the record it replaced (major_unit_daily_history) is shown instead. A record set in report_month's own FY gets
     its *_same_fy flag, and same_fy_label names that FY for the legend when
     the page has at least one such record."""
     report_fy = _fy_of(report_month) if report_month else None
@@ -419,15 +430,14 @@ def generate_major_unit_page(plant_code: str, report_month: str = None) -> dict:
     cur = conn.cursor()
     try:
         daily_by_unit = rmisc.get_major_unit_daily_records_all().get(plant_code, {})
+        history_by_unit = rmisc.get_major_unit_daily_history_all().get(plant_code, {})
         rows = []
         for unit in registry_for(plant_code):
             live = best_for_unit(cur, plant_code, unit["item_names"], unit["unit"] == _RATE,
                                  upto_month=report_month)
             fy_best = _apply_annual_floor(plant_code, unit["label"], live["fy_best"])
-            daily_row = daily_by_unit.get(unit["label"])
-            if (daily_row and report_month and daily_row.get("record_date")
-                    and daily_row["record_date"][:7] > report_month):
-                daily_row = None
+            daily_row = _daily_as_of(daily_by_unit.get(unit["label"]),
+                                     history_by_unit.get(unit["label"], []), report_month)
             daily = ({"value": daily_row["value"], "date": daily_row["record_date"],
                       "remarks": daily_row["remarks"]}
                      if daily_row and (daily_row["value"] is not None or daily_row["remarks"])

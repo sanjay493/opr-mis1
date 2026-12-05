@@ -363,6 +363,10 @@ def test_major_unit_ready_reckoner_and_rail_saves(tc):
     rmisc.save_major_unit_daily_record("BSP", "BF-8", 9200.0, "T", "2025-04-01", None, 2, "u@x")
     assert [(r["unit_label"], r["value"]) for r in rmisc.get_major_unit_daily_records("BSP")] == [("BF-8", 9200.0)]
     assert rmisc.get_major_unit_daily_records_all()["BSP"]["BF-8"]["record_date"] == "2025-04-01"
+    # the replaced record is kept; saving the same one again adds nothing
+    rmisc.save_major_unit_daily_record("BSP", "BF-8", 9200.0, "T", "2025-04-01", None, 2, "u@x")
+    hist = rmisc.get_major_unit_daily_history_all()["BSP"]["BF-8"]
+    assert [(h["value"], h["record_date"]) for h in hist] == [(9100.0, "2025-03-01")]
 
     rmisc.upsert_ready_reckoner_master({"plant_code": "BSP", "plant_name": "Bhilai", "plant_group": "ISP", "sort_order": 1})
     with pytest.MonkeyPatch.context() as mp:
