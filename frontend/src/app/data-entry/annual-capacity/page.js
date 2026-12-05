@@ -65,6 +65,10 @@ function emptyDraft(defaults = {}) {
 const millOptions = (millItems, plant) =>
   (millItems[plant] || []).map(m => ({ value: m.item, label: `${m.label} (${m.item})` }));
 
+const itemLabelOf = (millItems, row) =>
+  [...ITEMS, ...millOptions(millItems, row.plant_name)]
+    .find(it => it.value === row.item_name)?.label || row.item_name;
+
 function ItemOptions({ mills }) {
   return (
     <>
@@ -235,8 +239,7 @@ function EntryRow({ row, millItems, onChanged }) {
     );
   }
 
-  const itemLabel = [...ITEMS, ...millOptions(millItems, row.plant_name)]
-    .find(it => it.value === row.item_name)?.label || row.item_name;
+  const itemLabel = itemLabelOf(millItems, row);
 
   return (
     <tr>
@@ -261,6 +264,7 @@ function AnnualCapacityDataEntryPageInner() {
   const [plantFilter, setPlantFilter] = useState('');
   const [itemFilter, setItemFilter]   = useState('');
   const [typeFilter, setTypeFilter]   = useState('');
+  const [search, setSearch]           = useState('');
   const [rows, setRows]               = useState([]);
   const [loading, setLoading]         = useState(false);
   const [status, setStatus]           = useState(null);
@@ -288,7 +292,18 @@ function AnnualCapacityDataEntryPageInner() {
 
   useEffect(() => { load(); }, [load]);
 
-  const shown = typeFilter ? rows.filter(r => r.capacity_type === typeFilter) : rows;
+  // Free-text search: every word must match somewhere in plant, item (name or
+  // label), type, month, capacity or reason.
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = rows.filter(r => {
+    if (typeFilter && r.capacity_type !== typeFilter) return false;
+    if (!words.length) return true;
+    const hay = [
+      r.plant_name, r.item_name, itemLabelOf(millItems, r), typeLabel(r.capacity_type),
+      r.effective_month, r.annual_capacity, r.reason,
+    ].join(' ').toLowerCase();
+    return words.every(w => hay.includes(w));
+  });
 
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: '#ffffff' }}>
@@ -341,6 +356,10 @@ function AnnualCapacityDataEntryPageInner() {
             {TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
           </select>
 
+          <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="Search plant, item, type, month, reason…"
+            style={{ padding: '7px 10px', fontSize: 14, border: '1px solid #d1d5db', borderRadius: 4, minWidth: 280 }} />
+
           <button onClick={() => setAdding(true)} disabled={adding} style={{
             padding: '7px 20px', fontSize: 14, fontWeight: 600,
             background: '#1a73e8', color: '#fff', border: 'none', borderRadius: 4,
@@ -391,7 +410,9 @@ function AnnualCapacityDataEntryPageInner() {
                 {!adding && shown.length === 0 && (
                   <tr>
                     <td colSpan={7} style={{ padding: 24, textAlign: 'center', color: '#5f6368', fontSize: 14 }}>
-                      No capacity entries yet. Click <strong>+ Add Capacity Entry</strong> to add one.
+                      {rows.length > 0
+                        ? 'No entries match the current search/filters.'
+                        : <>No capacity entries yet. Click <strong>+ Add Capacity Entry</strong> to add one.</>}
                     </td>
                   </tr>
                 )}
