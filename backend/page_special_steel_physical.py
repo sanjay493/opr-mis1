@@ -162,6 +162,21 @@ def _ipt_same_item(a: str, b: str) -> bool:
     return bool(ta and tb) and (ta <= tb or tb <= ta)
 
 
+# From Oct'26 the plant files report the ASP -> RSP Spade/Jackal/2Pi slabs as
+# plain "CC Slabs": (from, to, word in the requirement item) -> extra ipt_monthly items.
+_IPT_ROUTE_ALIASES = {
+    ("ASP", "RSP", "spade"): {"CC Slabs"},
+}
+
+
+def _ipt_row_matches(req_item, frm, to, item) -> bool:
+    """ipt_monthly `item` on route frm -> to belongs to requirement row `req_item`."""
+    if _ipt_same_item(req_item, item):
+        return True
+    return any(item in extra for (f, t, word), extra in _IPT_ROUTE_ALIASES.items()
+               if (f, t) == (frm, to) and word in _ipt_tokens(req_item))
+
+
 def ipt_actual_grid(fy: str) -> dict:
     """The FY's IPT requirement rows with monthly actuals ('000 T).
     Per row and month: `auto` = ipt_monthly actual (T) of matching items on
@@ -181,7 +196,7 @@ def ipt_actual_grid(fy: str) -> dict:
         key = (r["item"], r["from_plant"], r["to_plant"])
         auto = {}
         for item, frm, to, m, _plan, act in ipt:
-            if act is not None and (frm, to) == key[1:] and _ipt_same_item(r["item"], item):
+            if act is not None and (frm, to) == key[1:] and _ipt_row_matches(r["item"], frm, to, item):
                 auto[m] = auto.get(m, 0.0) + act / 1000.0
         cells = {}
         for m in months:
