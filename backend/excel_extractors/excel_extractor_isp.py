@@ -334,6 +334,19 @@ def _resolve_detail_desp_export_rows(ws) -> tuple:
     return semis_export_row, total_export_row
 
 
+def _pig_iron_despatch_cell(wb, col: str):
+    """(<col><row>, value_T) for Pig Iron Despatch — 'Maj Despatch Summ'’s
+    "Total Pig & Pig Equiv" row (same month columns as 'Maj Production
+    Summ'), or (None, None) when the sheet/row isn't there."""
+    if "Maj Despatch Summ" not in wb.sheetnames:
+        return None, None
+    ws = wb["Maj Despatch Summ"]
+    row = _find_label_row_in_range(ws, "TOTAL PIG & PIG EQUIV", 1, min(ws.max_row, 200))
+    if row is None:
+        return None, None
+    return f"{col}{row}", clean_val(ws[f"{col}{row}"].value)
+
+
 def _extract_despatch(wb, col: str, db_report_month: str) -> dict:
     """{item_name: value_in_Tonnes_or_None} for the 6 despatch items —
     called from _extract_monthly_report, sharing its already-resolved
@@ -353,6 +366,9 @@ def _extract_despatch(wb, col: str, db_report_month: str) -> dict:
     rather than a fixed offset — row numbers drift heavily on this sheet
     between vintages (confirmed)."""
     vals = {}
+    pig_cell, pig_val = _pig_iron_despatch_cell(wb, col)
+    if pig_val is not None:
+        vals["Pig Iron Despatch"] = pig_val
     detail_desp_name = next((s for s in wb.sheetnames if "DETAIL DESP" in s.upper()), None)
     if not detail_desp_name:
         logger.info("ISP despatch: no 'DETAIL DESP' sheet found — "
@@ -442,6 +458,14 @@ def _despatch_preview_rows(wb, col: str) -> list:
     _extract_monthly_report's own separate production_cells loop) — if
     _extract_despatch's row/value logic changes, mirror the change here."""
     rows = []
+    pig_cell, pig_val = _pig_iron_despatch_cell(wb, col)
+    rows.append({
+        "item_name": "Pig Iron Despatch" if pig_cell else "(not found) Pig Iron Despatch",
+        "value":     round(pig_val / 1000.0, 3) if pig_val is not None else None,
+        "cell":      f"Maj Despatch Summ!{pig_cell}" if pig_cell else "",
+        "unit":      "'000T",
+        "status":    "ok" if pig_val is not None else ("unmapped" if not pig_cell else "no value"),
+    })
     detail_desp_name = next((s for s in wb.sheetnames if "DETAIL DESP" in s.upper()), None)
     if not detail_desp_name:
         return rows

@@ -1533,6 +1533,26 @@ def _extract_despatch_nested(text: str) -> dict:
     return values
 
 
+def _extract_pig_iron_despatch(text: str):
+    """Pig Iron Despatch (tonnes) — the "C PIG IRON" row of the nested page's
+    FIRST (single-month) table; the first match is that table's, the APRIL -
+    <month> cumulative table comes later. Blank zero cells make the token
+    count vary, so read from the end: [..., Rail, Road, TOTAL, stock-open,
+    stock-close]. Rail + Road must equal TOTAL, else None (layout drifted)."""
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not re.match(r'^(C\s+)?PIG\s+IRON\b', line, re.I):
+            continue
+        nums = [float(t.replace(',', '')) for t in re.findall(r'-?\d[\d,]*(?:\.\d+)?', line)]
+        if len(nums) >= 5 and abs(nums[-5] + nums[-4] - nums[-3]) <= 1:
+            return nums[-3]
+        import sys
+        print(f"[DSP PDF] pig iron despatch: unexpected row {line!r} - skipped",
+              flush=True, file=sys.stderr)
+        return None
+    return None
+
+
 def _block_despatch(file_path: str, page_texts_cache: dict) -> list:
     """Extract DSP's 5 despatch items (see module note above) — tries the
     simpler pivot page first, falls back to the nested table. Values come
@@ -1557,13 +1577,16 @@ def _block_despatch(file_path: str, page_texts_cache: dict) -> list:
             print(f"[DSP PDF] despatch: pivot extraction failed ({exc}), trying nested table",
                   flush=True, file=sys.stderr)
 
-    if not values and nested_idx is not None:
-        text = (page_texts_cache or {}).get(nested_idx)
-        if text is None:
+    nested_text = None
+    if nested_idx is not None:
+        nested_text = (page_texts_cache or {}).get(nested_idx)
+        if nested_text is None:
             import pdfplumber
             with pdfplumber.open(file_path) as pdf:
-                text = pdf.pages[nested_idx].extract_text() or ""
-        values = _extract_despatch_nested(text)
+                nested_text = pdf.pages[nested_idx].extract_text() or ""
+
+    if not values and nested_text is not None:
+        values = _extract_despatch_nested(nested_text)
         if values:
             source = f"PDF p{nested_idx + 1} (SALEABLE STEEL DESPATCH PERFORMANCE)"
 
@@ -1574,6 +1597,17 @@ def _block_despatch(file_path: str, page_texts_cache: dict) -> list:
             "value": round(val / 1000.0, 3),
             "unit": "'000T",
             "cell": source or "",
+            "status": "ok",
+        })
+
+    # Pig Iron Despatch: only on the nested page (the pivot page has no pig row).
+    pig = _extract_pig_iron_despatch(nested_text) if nested_text is not None else None
+    if pig is not None:
+        rows.append({
+            "item_name": "Pig Iron Despatch",
+            "value": round(pig / 1000.0, 3),
+            "unit": "'000T",
+            "cell": f"PDF p{nested_idx + 1} (SALEABLE STEEL DESPATCH PERFORMANCE, PIG IRON)",
             "status": "ok",
         })
     return rows

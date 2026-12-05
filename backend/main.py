@@ -3738,8 +3738,14 @@ async def get_item_mapping_suggestions(plant: str):
     # Get all unique item names for this plant
     # Process-order the dropdown; sort on the normalized form but keep the
     # raw DB name, since aliases must map to what's actually stored.
+    # Plus the plant's always-offered despatch items, so one with nothing
+    # saved yet (e.g. Pig Iron Despatch) can still be picked on the
+    # Production — Month Range tab.
+    stored = {row[0] for row in rp.distinct_items(cursor, "actual", plant)}
+    forced = {"BSP": BSP_DESPATCH_ITEMS, "BSL": BSL_DESPATCH_ITEMS, "RSP": RSP_DESPATCH_ITEMS,
+              "ISP": ISP_DESPATCH_ITEMS, "DSP": DSP_DESPATCH_ITEMS, "ASP": ASP_DESPATCH_ITEMS}
     items = sorted(
-        (row[0] for row in rp.distinct_items(cursor, "actual", plant)),
+        stored | set(forced.get(plant, ())),
         key=lambda n: production_item_sort_key(normalize_item_name(n, plant)),
     )
 
@@ -3883,7 +3889,7 @@ BSP_SPLIT_PAIRS = {
 # offered instead, same pattern as BSP_SPLIT_PAIRS above.
 BSL_DESPATCH_ITEMS = [
     "Saleable Steel Despatch", "Road Despatch", "Direct Despatch",
-    "Semis Export", "Finished Export", "Semis Despatch",
+    "Semis Export", "Finished Export", "Semis Despatch", "Pig Iron Despatch",
 ]
 
 # RSP despatch items (excel_extractors/excel_extractor_rsp.py's
@@ -3900,7 +3906,7 @@ BSL_DESPATCH_ITEMS = [
 # RSP starts reporting it, not because there's backfillable history for it.
 RSP_DESPATCH_ITEMS = [
     "Saleable Steel Despatch", "Direct Despatch", "Road Despatch", "Finished Export",
-    "Semis Despatch",
+    "Semis Despatch", "Pig Iron Despatch",
 ]
 
 # ISP despatch items (excel_extractors/excel_extractor_isp.py's
@@ -3912,7 +3918,7 @@ RSP_DESPATCH_ITEMS = [
 # docstring), so expect that one to be blank for recent months.
 ISP_DESPATCH_ITEMS = [
     "Saleable Steel Despatch", "Road Despatch", "Direct Despatch",
-    "Semis Export", "Finished Export", "Semis Despatch",
+    "Semis Export", "Finished Export", "Semis Despatch", "Pig Iron Despatch",
 ]
 
 # DSP despatch items (excel_extractors/pdf_extractor_dsp.py's
@@ -3924,7 +3930,7 @@ ISP_DESPATCH_ITEMS = [
 # Export are requested items here.
 DSP_DESPATCH_ITEMS = [
     "Saleable Steel Despatch", "Direct Despatch",
-    "Semis Export", "Finished Export", "Semis Despatch",
+    "Semis Export", "Finished Export", "Semis Despatch", "Pig Iron Despatch",
 ]
 
 # BSP despatch items (excel_extractors/excel_extractor_bsp.py's
@@ -3934,7 +3940,7 @@ DSP_DESPATCH_ITEMS = [
 # loading down by Total vs Road (not Direct/CMO/Export), so those 3 items
 # aren't available here the way they are for BSL/ISP.
 BSP_DESPATCH_ITEMS = [
-    "Saleable Steel Despatch", "Semis Despatch", "Road Despatch",
+    "Saleable Steel Despatch", "Semis Despatch", "Road Despatch", "Pig Iron Despatch",
 ]
 
 # ASP despatch items (excel_extractors/pdf_extractor_asp.py's FL*.pdf
@@ -4093,6 +4099,7 @@ PRODUCTION_ITEM_ORDER = [
     'Finished Export',
     'Finished Despatch',
     'Semis Despatch',
+    'Pig Iron Despatch',
 ]
 
 def production_item_sort_key(item):
