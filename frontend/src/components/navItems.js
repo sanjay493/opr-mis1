@@ -130,6 +130,7 @@ export const NAV_ITEMS = [
       { label: 'Techno Verification', link: '/reports/techno?tab=verification', subject: TECHNO, icon: '🔍' },
       { label: 'Upcoming Jobs', link: '/todo', subject: WHOLE, icon: '✅' },
       { label: 'Daily Work Log', link: '/worklog', subject: WHOLE, icon: '📝' },
+      { label: 'Whiteboard', link: '/whiteboard', subject: WHOLE, icon: '✏️' },
     ]
   },
   {

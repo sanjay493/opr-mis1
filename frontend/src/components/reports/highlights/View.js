@@ -14,7 +14,10 @@ const ITEMS = [
   { label: 'Saleable Steel', key: 'Saleable Steel' },
   { label: 'Pig Iron',       key: 'Pig Iron' },
   { label: 'Finished Steel', key: 'Finished Steel' },
+  { label: 'Semi-Finished Steel', key: 'Semi-Finished Steel' },
 ];
+// Not a stored item: plants' own "Saleable Semis"; ASP = Saleable − Finished (same rule as page5_6.py)
+const SEMIS_KEY = 'Semi-Finished Steel';
 
 const PLANTS_MAIN5 = ['BSP', 'DSP', 'RSP', 'BSL', 'ISP'];
 const UNITS3       = ['ASP', 'SSP', 'VISL'];
@@ -332,7 +335,13 @@ export default function HighlightsPage() {
   const loading = neededFys.some(fy => fyCache[fy] === undefined);
 
   // ── Value lookup / aggregation ─────────────────────────────────────────────
-  const look = useCallback((plant, item, kind, month) => {
+  const look = useCallback(function lookup(plant, item, kind, month) {
+    if (item === SEMIS_KEY) {
+      if (plant !== 'ASP') return lookup(plant, 'Saleable Semis', kind, month);
+      const sal = lookup(plant, 'Saleable Steel', kind, month);
+      const fin = lookup(plant, 'Finished Steel', kind, month);
+      return sal != null && fin != null ? sal - fin : null;
+    }
     const d = fyCache[fyOfMonth(month)];
     if (!d) return null;
     const it = d.plants?.find(p => p.plant === plant)?.items?.find(i => i.item_name === item);
@@ -785,7 +794,8 @@ export default function HighlightsPage() {
             YTD = from April of the financial year to the end of the selected month, quarter or half.
             &quot;SAIL (5 Plants)&quot; sums BSP, DSP, RSP, BSL, ISP; &quot;Unit-wise&quot; covers ASP, SSP, VISL; &quot;SAIL (8 Plants)&quot; sums all
             eight plus Conversion (Finished Steel only). Quarters and halves follow the financial year (Q1 = Apr–Jun,
-            H1 = Apr–Sep); Calendar Year = Jan–Dec.
+            H1 = Apr–Sep); Calendar Year = Jan–Dec. Semi-Finished Steel = each plant&apos;s Saleable Semis; for ASP,
+            Saleable − Finished Steel (RSP, SSP, VISL report none).
           </div>
         </section>
 
