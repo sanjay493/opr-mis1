@@ -197,6 +197,8 @@ export const NAV_ITEMS = [
         children: [
           { label: 'Techno Summary', link: '/data-entry/techno-summary', subject: TECHNO, icon: '📈',
             desc: 'Techno performance summary for a financial year, comparing BF and SMS parameters across the 5 plants.' },
+          { label: 'Techno Period Analysis', link: '/reports/techno-period', subject: TECHNO, icon: '📆',
+            desc: 'Major techno parameters for any chosen months (calendar year, Jan–Nov, FY or ticked months), plants and SAIL, with monthly values and HM/CS weights; Excel download.' },
           { label: 'Coal Consumption', link: '/data-entry/coal-consumption', subject: ENV, icon: '⛏️',
             desc: 'Indigenous and imported coal consumption across all 5 plants, plus SAIL receipt / consumption / stock.' },
           { label: 'CO2 / Water / PM', link: '/data-entry/co2-water-pm', subject: ENV, icon: '🌫️',
