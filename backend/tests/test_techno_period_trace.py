@@ -55,3 +55,50 @@ def test_sail_detail_lists_plants(two_months):
     r = tp.sail_period_value(_pdef("Coke Rate"), ["2026-01", "2026-02"])
     assert {d["plant"] for d in r["detail"]} == set(tp.PLANTS)
     assert all(d["weight"] == 40.0 for d in r["detail"])
+
+
+# ── Endpoints / Excel ───────────────────────────────────────────────────────
+import io
+import openpyxl
+from fastapi.testclient import TestClient
+
+_FAKE = {"months": ["2026-01", "2026-02"], "sections": [{
+    "parameter": "Coke Rate", "unit": "kg/thm", "method": "weighted", "basis": "hm",
+    "rows": [
+        {"plant": "BSP", "value": 175.0, "display": "175", "method_used": "weighted", "warnings": [],
+         "detail": [{"month": "2026-01", "unit": "BF_Shop", "value": 100.0, "weight": 10.0},
+                    {"month": "2026-02", "unit": "BF_Shop", "value": 200.0, "weight": 30.0}]},
+        {"plant": "SAIL", "value": 175.0, "display": "175", "method_used": "weighted", "warnings": [],
+         "detail": [{"plant": "BSP", "value": 175.0, "weight": 40.0}]},
+    ]}]}
+
+
+@pytest.fixture
+def client(monkeypatch):
+    import main
+    monkeypatch.setattr(main.techno_period, "build_period_trace", lambda p, q, m: _FAKE)
+    return TestClient(main.app)
+
+
+def _body(**kw):
+    b = {"plants": ["BSP", "SAIL"], "params": ["Coke Rate"], "months": ["2026-01", "2026-02"]}
+    b.update(kw)
+    return b
+
+
+def test_trace_endpoint_ok(client):
+    r = client.post("/api/techno-period-trace", json=_body())
+    assert r.status_code == 200 and r.json() == _FAKE
+
+
+@pytest.mark.parametrize("months", [["2026-13"], [], [f"2024-{m:02d}" for m in range(1, 13)] * 0 +
+                                    [f"{2020 + i // 12}-{i % 12 + 1:02d}" for i in range(37)]])
+def test_trace_endpoint_bad_months(client, months):
+    assert client.post("/api/techno-period-trace", json=_body(months=months)).status_code == 400
+
+
+def test_trace_excel(client):
+    r = client.post("/api/techno-period-trace/excel", json=_body())
+    assert r.status_code == 200
+    wb = openpyxl.load_workbook(io.BytesIO(r.content))
+    assert wb.sheetnames == ["Summary", "Workings"]

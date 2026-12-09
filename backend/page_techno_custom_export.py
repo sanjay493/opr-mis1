@@ -440,3 +440,109 @@ def build_table_pdf_html(table: dict) -> str:
   <p class="subtitle">{esc(table.get("subtitle", ""))}</p>
   <table><thead><tr>{header_html}</tr></thead><tbody>{"".join(body)}</tbody></table>
 </body></html>"""
+
+
+# ── Techno Period Analysis (techno_period.build_period_trace) ───────────────
+
+_BASIS_LABEL = {"hm": "Hot Metal", "crude_steel": "Crude Steel", None: "none"}
+
+
+def build_trace_excel_bytes(data: dict) -> bytes:
+    months = data.get("months", [])
+    span = f"{months[0]} to {months[-1]} ({len(months)} months)" if months else ""
+    wb = openpyxl.Workbook()
+
+    # Summary: plants down, parameters across
+    ws = wb.active
+    ws.title = "Summary"
+    ws.cell(row=1, column=1, value="Techno Period Analysis").font = Font(bold=True, size=13)
+    ws.cell(row=2, column=1, value=f"Months: {', '.join(months)}  [{span}]. Computed fresh over the selected months "
+                                   "(not page 27's reported till-month).  * = simple average used, weights incomplete").font = Font(italic=True, size=9)
+    sections = data.get("sections", [])
+    plants = []
+    for sec in sections:
+        for r in sec.get("rows", []):
+            if r["plant"] not in plants:
+                plants.append(r["plant"])
+    for c, h in enumerate(["Plant"] + [f'{s["parameter"]} ({s["unit"]})' if s.get("unit") else s["parameter"]
+                                      for s in sections], start=1):
+        hc = ws.cell(row=4, column=c, value=h)
+        hc.font, hc.fill, hc.border = _HDR_FONT, _HDR_FILL, _BORDER
+        hc.alignment = Alignment(horizontal="center", wrap_text=True)
+    for i, plant in enumerate(plants):
+        is_sail = plant == "SAIL"
+        font = _SAIL_FONT if is_sail else Font(size=9)
+        fill = _SAIL_FILL if is_sail else (_ZEBRA_FILL if i % 2 else None)
+        row = 5 + i
+        cells = [plant]
+        for sec in sections:
+            r = next((x for x in sec["rows"] if x["plant"] == plant), None)
+            disp = (r or {}).get("display", "")
+            if disp and (r or {}).get("method_used") == "average" and (r or {}).get("warnings"):
+                disp += "*"
+            cells.append(disp)
+        for c, v in enumerate(cells, start=1):
+            cc = ws.cell(row=row, column=c, value=v)
+            cc.font, cc.border = font, _BORDER
+            cc.alignment = Alignment(horizontal="left" if c == 1 else "right")
+            if fill:
+                cc.fill = fill
+    ws.column_dimensions["A"].width = 12
+    for c in range(2, len(sections) + 2):
+        ws.column_dimensions[get_column_letter(c)].width = 18
+    ws.row_dimensions[4].height = 32
+    ws.freeze_panes = "B5"
+
+    # Workings: month-by-month values and weights per parameter / plant
+    wk = wb.create_sheet("Workings")
+    wk.cell(row=1, column=1, value="Techno Period Analysis - workings").font = Font(bold=True, size=13)
+    wk.cell(row=2, column=1, value=span).font = Font(italic=True, size=9)
+    row = 4
+    for sec in sections:
+        title = f'{sec["parameter"]}' + (f' ({sec["unit"]})' if sec.get("unit") else "")
+        title += f'  -  method: {sec.get("method")}, weight: {_BASIS_LABEL.get(sec.get("basis"), sec.get("basis"))}'
+        sc = wk.cell(row=row, column=1, value=title)
+        sc.font, sc.fill = _SECTION_FONT, _SECTION_FILL
+        for c in range(2, 6):
+            wk.cell(row=row, column=c).fill = _SECTION_FILL
+        row += 1
+        for r in sec.get("rows", []):
+            is_sail = r["plant"] == "SAIL"
+            heads = ["Plant" if is_sail else "Month", "Unit / Shop", "Value", "Weight", "Weight share %"]
+            wk.cell(row=row, column=1, value=r["plant"]).font = _SAIL_FONT if is_sail else Font(bold=True, size=10)
+            row += 1
+            for c, h in enumerate(heads, start=1):
+                hc = wk.cell(row=row, column=c, value=h)
+                hc.font, hc.fill, hc.border = _SUBHDR_FONT, _SUBHDR_FILL, _BORDER
+                hc.alignment = Alignment(horizontal="center")
+            row += 1
+            detail = r.get("detail") or []
+            tot_w = sum(d["weight"] for d in detail if d.get("weight"))
+            for d in detail:
+                w = d.get("weight")
+                vals = [d.get("plant") or d.get("month"), d.get("shop") or d.get("unit") or "",
+                        d.get("value"), w, (w / tot_w if w and tot_w else None)]
+                for c, v in enumerate(vals, start=1):
+                    cc = wk.cell(row=row, column=c, value=v)
+                    cc.font, cc.border = Font(size=9), _BORDER
+                    if c in (3, 4):
+                        cc.number_format = "#,##0.000"
+                    if c == 5:
+                        cc.number_format = "0.0%"
+                row += 1
+            res = wk.cell(row=row, column=1, value=f'Result ({r.get("method_used")})')
+            res.font = Font(bold=True, size=9)
+            vc = wk.cell(row=row, column=3, value=r.get("value"))
+            vc.font, vc.number_format = Font(bold=True, size=9), "#,##0.000"
+            if r.get("warnings"):
+                wk.cell(row=row, column=6, value=" ".join(r["warnings"])).font = Font(italic=True, size=9, color="B00020")
+            row += 2
+        row += 1
+    wk.column_dimensions["A"].width = 16
+    wk.column_dimensions["B"].width = 14
+    for c in "CDE":
+        wk.column_dimensions[c].width = 16
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
