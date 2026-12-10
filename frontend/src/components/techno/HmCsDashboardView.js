@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { API_BASE, selStyle, th, cell, ErrorBox, EmptyState, MONTH_ABBR } from './shared';
+import { API_BASE, selStyle, th, cell, ErrorBox, EmptyState, MONTH_ABBR, ExportButtons, downloadFile } from './shared';
 import { ReportPage } from '../reports/ReportUI';
 
 const fyLabel = (fy) => `${fy}-${String((fy + 1) % 100).padStart(2, '0')}`;
@@ -23,6 +23,7 @@ export default function HmCsDashboardView() {
   const [fy, setFy] = useState('');
   const [decimals, setDecimals] = useState(1);   // first table only
   const [data, setData] = useState(null);
+  const [downloading, setDownloading] = useState(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -44,6 +45,41 @@ export default function HmCsDashboardView() {
 
   const loading = !!fy && data?.fy !== Number(fy) && !error;
   const months = data?.months || [];
+
+  // The two on-screen tables as one export table (two sections), formatted as shown.
+  const handleDownload = async (kind) => {
+    setDownloading(kind);
+    setError(null);
+    try {
+      const body = {
+        title: `HM & CS — FY ${data.fy_label}`,
+        subtitle: "Production and HM transfer in '000 t; ratio = CS ÷ (HM − HM to PCM & Others)",
+        sheet: 'HM & CS',
+        text_cols: 2,
+        columns: ['Plant', 'Item', ...months.map(monthHead), 'FY Total'],
+        sections: [
+          {
+            title: "Production and HM transfer ('000 t)",
+            rows: data.plants.flatMap((p) => ROWS.map((row) => ({
+              cells: [p.plant, row.label, ...p[row.key].months.map((v) => num(v, decimals)), num(p[row.key].total, decimals)],
+            }))),
+          },
+          {
+            title: 'CS to HM ratio',
+            rows: data.plants.map((p) => ({
+              cells: [p.plant, 'CS ÷ net HM', ...p.ratio.months.map(ratio), ratio(p.ratio.total)],
+            })),
+          },
+        ],
+      };
+      const ext = kind === 'excel' ? 'xlsx' : 'pdf';
+      await downloadFile(`${API_BASE}/api/techno-table-export/${kind}`, body, `HM_CS_FY${data.fy_label}.${ext}`);
+    } catch (e) {
+      setError(`Download failed: ${e.message}`);
+    } finally {
+      setDownloading(null);
+    }
+  };
   const plantTh = th({ textAlign: 'left', minWidth: '70px' });
   const itemTh = th({ textAlign: 'left', minWidth: '150px' });
   const numTh = th({ minWidth: '72px' });
@@ -64,6 +100,7 @@ export default function HmCsDashboardView() {
           <select value={decimals} onChange={(e) => setDecimals(Number(e.target.value))} style={selStyle} aria-label="Decimal places (production table)">
             {[0, 1, 2, 3].map((d) => <option key={d} value={d}>{d}</option>)}
           </select>
+          {data && data.plants.length > 0 && <ExportButtons onDownload={handleDownload} downloading={downloading} disabled={loading} />}
           {loading && <span style={{ color: '#5f6368', fontSize: '10pt' }}>Loading…</span>}
         </>
       }
