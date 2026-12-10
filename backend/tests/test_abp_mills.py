@@ -152,9 +152,9 @@ def test_a_part_year_is_hidden_and_never_the_best(fake):
     assert (r["best_act"], r["best_period"]) == (240.0, "23-24")
 
 
-def test_a_summed_row_is_hidden_unless_every_item_has_the_full_year(fake):
+def test_a_summed_row_counts_a_month_any_of_its_items_has(fake):
     r = _row(t.build(2026), "RSP", "HSM-2(Coils/Plts/shts)")
-    assert r["past"][3] is None                     # FY 2025: coil full, plate none
+    assert r["past"][3] == 1080.0                   # FY 2025: coil full, plate not yet made
     assert r["best_month"] == 100.0                 # the items add up within a month
 
 

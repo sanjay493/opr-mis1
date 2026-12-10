@@ -10,8 +10,8 @@ one, and for the selected FY its ABP (the monthly APP), Likely and best month.
   abp_projection.py. An item with no OP for the running month uses APP.
   Semis = Saleable - Finished; % Finished = Finished / Saleable.
 
-Figures come only from the DB. A past FY counts only when each of a row's items
-has all 12 months: a part year would understate the row, so it is blank and can't
+Figures come only from the DB. A past FY counts only when the row has all 12
+months (a month counts when any of its items has it): a part year would understate the row, so it is blank and can't
 be the best FY. A row with no DB item (GP/GC Sheets, SPU Kandrori) stays blank.
 The five plants' past FYs and best FY need all five plants to have the full year."""
 
@@ -111,10 +111,12 @@ def build(fy_start):
     op_missing = []
 
     def fy_total(plant, items, y):
-        """The FY's total, or None unless every item has all 12 months."""
+        """The FY's total, or None unless the row has all 12 months. A month counts
+        when any of the row's items has it: a product started mid-year (HSM-2 HR
+        Plate, Feb 2023) is zero before, not missing."""
         if not items:
             return None
-        vals = [act.get((m, plant, i.lower())) for i in items for m in history[y]]
+        vals = [_sum([act.get((m, plant, i.lower())) for i in items]) for m in history[y]]
         return None if any(v is None for v in vals) else sum(vals)
 
     def row(plant, label, kind, items, capacity):
