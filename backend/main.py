@@ -473,6 +473,7 @@ from api_rsp_techno import router as rsp_techno_router
 from api_plant_performance import router as plant_performance_router
 from api_parl_annexures import router as parl_annexures_router
 from api_app_actual_trend import router as app_actual_trend_router
+from api_hm_cs import router as hm_cs_router
 from api_abp_projection import router as abp_projection_router
 from api_abp_mills import router as abp_mills_router
 from api_mills_performance import router as mills_performance_router
@@ -921,6 +922,7 @@ _PUBLIC_WRITE_PATHS = frozenset({
     "/api/production-query", "/api/production-query/excel", "/api/production-query/pdf",
     "/api/techno-bf-furnace/report", "/api/techno-bf-furnace/excel", "/api/techno-bf-furnace/pdf",
     "/api/techno-custom-period", "/api/techno-custom-period/excel", "/api/techno-custom-period/pdf",
+    "/api/techno-period-trace", "/api/techno-period-trace/excel",
     "/api/techno-custom-standard/excel", "/api/techno-custom-standard/pdf",
     "/api/techno-table-export/excel", "/api/techno-table-export/pdf",
 })
@@ -1047,6 +1049,7 @@ app.include_router(rsp_techno_router)
 app.include_router(plant_performance_router)
 app.include_router(parl_annexures_router)
 app.include_router(app_actual_trend_router)
+app.include_router(hm_cs_router)
 app.include_router(abp_projection_router)
 app.include_router(abp_mills_router)
 app.include_router(mills_performance_router)
@@ -4772,6 +4775,45 @@ async def techno_custom_period_pdf(payload: dict):
         content=content,
         media_type="application/pdf",
         headers={"Content-Disposition": 'attachment; filename="Techno_Custom_Period.pdf"'},
+    )
+
+
+_TRACE_MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+def _techno_trace_payload(payload: dict):
+    """Payload for the Techno Period Analysis routes:
+    {"plants": [...], "params": [...], "months": ["YYYY-MM", ...]} (1-36 months)."""
+    plants, params, _periods = _techno_period_payload({**payload, "periods": [{"label": "x", "months": ["x"]}]})
+    months = [str(m).strip() for m in payload.get("months", []) if str(m).strip()]
+    if not months or len(set(months)) > 36 or not all(_TRACE_MONTH_RE.match(m) for m in months):
+        raise HTTPException(status_code=400, detail="Pick 1 to 36 months, each as YYYY-MM")
+    return plants, params, sorted(set(months))
+
+
+@app.post("/api/techno-period-trace")
+async def techno_period_trace(payload: dict):
+    """Techno Period Analysis: the 12 major parameters for any set of months,
+    computed fresh, with the monthly values and HM/CS weights behind each figure."""
+    plants, params, months = _techno_trace_payload(payload)
+    try:
+        return await run_in_threadpool(techno_period.build_period_trace, plants, params, months)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Techno period analysis failed: {type(e).__name__}: {e}")
+
+
+@app.post("/api/techno-period-trace/excel")
+async def techno_period_trace_excel(payload: dict):
+    plants, params, months = _techno_trace_payload(payload)
+    try:
+        data = await run_in_threadpool(techno_period.build_period_trace, plants, params, months)
+        content = page_techno_custom_export.build_trace_excel_bytes(data)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Techno period analysis Excel export failed: {type(e).__name__}: {e}")
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="Techno_Period_Analysis.xlsx"'},
     )
 
 

@@ -50,6 +50,9 @@ SERIES_CODES = [s for s, _, _ in _SERIES]
 # Used for HRC FOB Rizhao, which runs close to HRC CFR West Coast India most
 # months: two dotted series with labels both above read as one cluster.
 _INLINE_LABEL_CODES = {"hrc_fob_rizhao_china"}
+
+# Still captured (data entry, PDF extraction) but not drawn on the chart.
+_CHART_HIDDEN_CODES = {"rebars_exw_donghua_china"}
 SERIES_LABEL = {s: lbl for s, lbl, _ in _SERIES}
 SERIES_CATEGORY = {s: cat for s, _, cat in _SERIES}
 
@@ -319,7 +322,8 @@ def generate_market_prices(report_month: str) -> dict:
     labels = [_mon_label(m) for m in months]
 
     def chart(category: str) -> dict:
-        codes = [s for s in SERIES_CODES if SERIES_CATEGORY[s] == category]
+        codes = [s for s in SERIES_CODES
+                 if SERIES_CATEGORY[s] == category and s not in _CHART_HIDDEN_CODES]
         series = []
         for code in codes:
             pts = _series_points(monthly, months, code)

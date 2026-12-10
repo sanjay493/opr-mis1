@@ -3,10 +3,13 @@ Page 5 & 6 – Plant-Wise Production Performance.
 Page 5: SAIL + BSP + DSP + RSP
 Page 6: BSL + ISP + ASP + SSP + VISP
 """
+import json as _json
+
 import dbengine
 import month_utils
 import report_context
 from repo import production as rp
+from repo import techno as rt
 
 # ---------------------------------------------------------------------------
 # Plant / item structure
@@ -524,17 +527,37 @@ def _sum_over(item_dict: dict, months: list):
     return sum(vals) if vals else None
 
 
-def _ratio3(cs_v, hm_v, pig_v, hm_asp_v):
-    """Crude Steel / (Hot Metal − Pig Iron/0.85 − Hot Metal sent to ASP) —
-    HM sent to ASP is hot metal a plant (in practice, only DSP reports it)
-    transfers out rather than converting to crude steel itself, so it's
-    excluded from the denominator alongside the Pig Iron/0.85 adjustment.
-    For every other plant hm_asp_v is None/0 and this reduces to the plain
-    Pig-Iron-adjusted ratio."""
+def _ratio3(cs_v, hm_v, pcm_v, hm_asp_v):
+    """Crude Steel / (Hot Metal − HM sent to PCM/Sand Pit/Dry Pit − Hot Metal
+    sent to ASP) — HM sent to ASP is hot metal a plant (in practice, only DSP
+    reports it) transfers out rather than converting to crude steel itself, so
+    it's excluded from the denominator alongside the PCM figure. For every
+    other plant hm_asp_v is None/0."""
     if cs_v is None or hm_v is None:
         return None
-    denom = hm_v - (pig_v or 0) / 0.85 - (hm_asp_v or 0)
+    denom = hm_v - (pcm_v or 0) - (hm_asp_v or 0)
     return round(cs_v / denom, 4) if denom else None
+
+
+_PCM_KEY = "hm_to_pcm_sandpit_drypit"
+
+
+def _fetch_pcm_monthly(cur, plant: str, pig: dict, months: list) -> dict:
+    """{month: HM sent to PCM/Sand Pit/Dry Pit} — the month's figure from the
+    Key Parameters manual entry (techno_data General, '000 T); a month with
+    none entered falls back to Pig Iron / 0.85 (the HM that pig iron took)."""
+    manual = {}
+    for _p, rm, tj in rt.unit_plants_months_rows(cur, "General", [plant], months):
+        v = _json.loads(tj).get("month", {}).get(_PCM_KEY)
+        if v is not None:
+            manual[rm] = v
+    out = {}
+    for mo in months:
+        if mo in manual:
+            out[mo] = manual[mo]
+        elif pig.get(mo) is not None:
+            out[mo] = pig[mo] / 0.85
+    return out
 
 
 def _compute_ratio_series(report_month: str):
@@ -551,11 +574,12 @@ def _compute_ratio_series(report_month: str):
     conn = dbengine.connect()
     cur  = conn.cursor()
     try:
-        cs, hm, pig, hm_asp = {}, {}, {}, {}
+        cs, hm, pcm, hm_asp = {}, {}, {}, {}
         for plant in _5P:
             cs[plant]     = _fetch_monthly_item(cur, plant, "Total Crude Steel", all_months)
             hm[plant]     = _fetch_monthly_item(cur, plant, "Hot Metal", all_months)
-            pig[plant]    = _fetch_monthly_item(cur, plant, "Pig Iron", all_months)
+            pig = _fetch_monthly_item(cur, plant, "Pig Iron", all_months)
+            pcm[plant]    = _fetch_pcm_monthly(cur, plant, pig, all_months)
             hm_asp[plant] = _fetch_monthly_item(cur, plant, "Hot Metal to ASP", all_months)
     finally:
         conn.close()
@@ -572,15 +596,15 @@ def _compute_ratio_series(report_month: str):
         for plant in _5P:
             cs_tot     = _sum_over(cs[plant], fy_mo)
             hm_tot     = _sum_over(hm[plant], fy_mo)
-            pig_tot    = _sum_over(pig[plant], fy_mo)
+            pcm_tot    = _sum_over(pcm[plant], fy_mo)
             hm_asp_tot = _sum_over(hm_asp[plant], fy_mo)
-            ratio3[plant].append(_ratio3(cs_tot, hm_tot, pig_tot, hm_asp_tot))
+            ratio3[plant].append(_ratio3(cs_tot, hm_tot, pcm_tot, hm_asp_tot))
 
     for mo in cur_months:
         x_labels.append(_MON_ABBR[int(mo[5:7])])
         for plant in _5P:
             ratio3[plant].append(_ratio3(
-                cs[plant].get(mo), hm[plant].get(mo), pig[plant].get(mo), hm_asp[plant].get(mo),
+                cs[plant].get(mo), hm[plant].get(mo), pcm[plant].get(mo), hm_asp[plant].get(mo),
             ))
 
     # Last column: the current FY till the report month, a ratio of sums like
@@ -594,10 +618,26 @@ def _compute_ratio_series(report_month: str):
     for plant in _5P:
         ratio3[plant].append(_ratio3(
             _sum_over(cs[plant], cur_months), _sum_over(hm[plant], cur_months),
-            _sum_over(pig[plant], cur_months), _sum_over(hm_asp[plant], cur_months),
+            _sum_over(pcm[plant], cur_months), _sum_over(hm_asp[plant], cur_months),
         ))
 
     return x_labels, len(hist_fys), ratio3, f"FY{_yy(cur_fy)}"
+
+
+def hm_to_pcm_ytd(report_month: str) -> dict:
+    """{plant: HM sent to PCM/Sand Pit/Dry Pit, Apr..report_month} — the same
+    monthly series (manual entry, else Pig Iron/0.85) the CS to HM ratio uses."""
+    y, m_num = int(report_month[:4]), int(report_month[5:7])
+    cur_fy = y if m_num >= 4 else y - 1
+    months = [mo for mo in _fy_months_p6(cur_fy) if mo <= report_month]
+    conn = dbengine.connect()
+    cur = conn.cursor()
+    try:
+        return {p: _sum_over(_fetch_pcm_monthly(
+                    cur, p, _fetch_monthly_item(cur, p, "Pig Iron", months), months), months)
+                for p in _5P}
+    finally:
+        conn.close()
 
 
 def cs_hm_ratio_ytd(report_month: str) -> dict:
@@ -719,7 +759,7 @@ def _ratio_heatmap_html(x_labels: list, fy_point_count: int, series: dict, title
         '</table>'
         '<div style="text-align:center;font-size:10.5pt;font-weight:bold;color:#1e293b;'
         'font-family:Arial,sans-serif;margin-top:6px;">'
-        'CS to HM Ratio = CS / (Total HM Production &minus; HM sent to PCM/Sandpit &minus; HM sent to ASP)'
+        'CS to HM Ratio = CS / (Total HM Production &minus; HM sent to PCM/Sandpit/Dry Pit &minus; HM sent to ASP)'
         '</div>'
         "</div>"
     )

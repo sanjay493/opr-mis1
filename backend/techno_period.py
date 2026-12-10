@@ -251,6 +251,7 @@ def plant_period_value(plant: str, param_def: Dict, months: List[str],
     if param_def["kind"] == "sms":
         shops = _pt.SMS_UNIT_MAP.get(plant, [])
         items = []
+        detail = []
         unit_used = set()
         for shop in shops:
             shop_weights = None
@@ -261,10 +262,12 @@ def plant_period_value(plant: str, param_def: Dict, months: List[str],
                 if shop_weights is None:
                     shop_weights = _shop_period_weights(plant, shop, months)
                 items.append((float(v), shop_weights.get(m)))
+                detail.append({"month": m, "shop": shop, "value": float(v),
+                               "weight": shop_weights.get(m)})
                 unit_used.add(shop)
         if not items:
             result = {"value": None, "display": "", "method_used": method,
-                       "unit_used": [], "warnings": ["No data in this period."]}
+                       "unit_used": [], "warnings": ["No data in this period."], "detail": []}
         else:
             value, method_used = _weighted_combine(method, items)
             if method_used != method and method in ("weighted", "harmonic"):
@@ -273,7 +276,8 @@ def plant_period_value(plant: str, param_def: Dict, months: List[str],
                     "— used simple average instead.")
             result = {"value": value, "display": _pt._fmt_param(value, param_def["name"]),
                        "method_used": method_used,
-                       "unit_used": sorted(unit_used), "warnings": warnings}
+                       "unit_used": sorted(unit_used), "warnings": warnings,
+                       "detail": detail}
         if _cache is not None:
             _cache[cache_key] = result
         return result
@@ -282,7 +286,7 @@ def plant_period_value(plant: str, param_def: Dict, months: List[str],
     monthly = _plant_month_values(plant, key, param_def["src_units"], months, _dcache=_dcache)
     if not monthly:
         result = {"value": None, "display": "", "method_used": method,
-                   "unit_used": [], "warnings": ["No data in this period."]}
+                   "unit_used": [], "warnings": ["No data in this period."], "detail": []}
         if _cache is not None:
             _cache[cache_key] = result
         return result
@@ -306,6 +310,8 @@ def plant_period_value(plant: str, param_def: Dict, months: List[str],
                 weights.update(_tc._unit_production(plant, u, u_months))
 
     items = [(v, weights.get(m)) for m, (v, _u) in monthly.items()]
+    detail = [{"month": m, "unit": u, "value": v, "weight": weights.get(m)}
+              for m, (v, u) in sorted(monthly.items())]
     value, method_used = _weighted_combine(method, items)
     if method_used != method and method in ("weighted", "harmonic"):
         warnings.append(
@@ -314,7 +320,7 @@ def plant_period_value(plant: str, param_def: Dict, months: List[str],
     result = {"value": value, "display": _pt._fmt_param(value, param_def["name"]),
                "method_used": method_used,
                "unit_used": sorted({u for _, u in monthly.values()}),
-               "warnings": warnings}
+               "warnings": warnings, "detail": detail}
     if _cache is not None:
         _cache[cache_key] = result
     return result
@@ -335,6 +341,7 @@ def sail_period_value(param_def: Dict, months: List[str],
 
     zero_fill = param_def.get("zero_fill_plants") or set()
     items = []
+    detail = []
     for plant in PLANTS:
         pv = plant_period_value(plant, param_def, months, _cache=_cache, _dcache=_dcache)
         val = pv["value"]
@@ -349,10 +356,11 @@ def sail_period_value(param_def: Dict, months: List[str],
             val = 0.0
         w = sum(_tc._plant_production(plant, item, months).values()) if item else 0
         items.append((val, w if w > 0 else None))
+        detail.append({"plant": plant, "value": val, "weight": w if w > 0 else None})
 
     if not items:
         return {"value": None, "display": "", "method_used": method,
-                "warnings": ["No plant data in this period."]}
+                "warnings": ["No plant data in this period."], "detail": []}
 
     value, method_used = _weighted_combine(method, items)
     warnings = []
@@ -361,7 +369,7 @@ def sail_period_value(param_def: Dict, months: List[str],
             "Production weight missing for one or more plants — used "
             "simple average across plants instead.")
     return {"value": value, "display": _pt._fmt_param(value, param_def["name"]),
-            "method_used": method_used, "warnings": warnings}
+            "method_used": method_used, "warnings": warnings, "detail": detail}
 
 
 def fy_to_date_end(months: List[str]) -> Optional[str]:
@@ -523,3 +531,31 @@ def build_period_report(plants: List[str], params: Optional[List[str]],
             "parameter": pdef["display_name"], "unit": pdef["unit_str"], "rows": rows,
         })
     return {"periods": [p["label"] for p in periods], "sections": sections}
+
+
+def build_period_trace(plants: List[str], params: Optional[List[str]],
+                       months: List[str]) -> Dict:
+    """Techno Period Analysis: every selected plant/param computed fresh over
+    `months` (never page 27's reported till-month), each row carrying the
+    month-by-month values and weights it was built from (`detail`)."""
+    months = sorted(set(months))
+    wanted = set(params) if params else None
+    cache: dict = {}
+    dcache: dict = {}
+    sections = []
+    for pdef in MAJOR_TECHNO_PARAMS:
+        if wanted is not None and pdef["display_name"] not in wanted:
+            continue
+        method, basis = _tc.get_rule(pdef["key"])
+        rows = []
+        for plant in plants:
+            if plant == "SAIL":
+                r = sail_period_value(pdef, months, _cache=cache, _dcache=dcache)
+            else:
+                r = plant_period_value(plant, pdef, months, _cache=cache, _dcache=dcache)
+            rows.append({"plant": plant, "value": r["value"], "display": r["display"],
+                         "method_used": r["method_used"], "warnings": r.get("warnings", []),
+                         "detail": r.get("detail", [])})
+        sections.append({"parameter": pdef["display_name"], "unit": pdef["unit_str"],
+                         "method": method, "basis": basis, "rows": rows})
+    return {"months": months, "sections": sections}
