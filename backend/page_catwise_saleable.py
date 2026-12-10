@@ -262,7 +262,7 @@ def _dsp(cur, rm, pm, fy, ytd, cply_ytd):
     # in Oct'25 - it has no plan/current-FY actuals any more, but its CPLY
     # actuals (pm / cply_ytd, reaching back into last FY) are real and must
     # still count toward Med.Structurals Total.
-    msm_items = ["MSM", "Section Mill"]
+    msm_items = ["MSM", "SM"]   # SM = Section Mill (the "Section Mill" item was merged into SM)
     _msm_row = _row("Med.Structurals Total", "data",
                      _ann_sum(cur, "DSP", msm_items, fy),
                      _sum_items(cur, "plan", "DSP", msm_items, rm),
@@ -277,7 +277,7 @@ def _dsp(cur, rm, pm, fy, ytd, cply_ytd):
     rows.append(_msm_row)
     for label, item in [
         ("  MSM",           "MSM"),
-        ("  Section Mill",  "Section Mill"),
+        ("  Section Mill",  "SM"),
     ]:
         rows.append(_row(label, "data",
                          _ann(cur, "DSP", item, fy),

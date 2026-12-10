@@ -71,7 +71,7 @@ def test_techno_matches_reference_deck():
     assert (coke["fy_m2"], coke["fy_m1"], round(coke["target"]), coke["month"], coke["ytd"]) == (421, 419, 400, 433, 424)
     assert [a for a, _ in coke["trend"]] == ["Apr", "May", "Jun", "Jul", "Aug", "Sep"]
     assert t["SAIL"]["bfprod"]["month"] == 1.92
-    assert t["SAIL"]["energy"]["target"] == 6.03
+    assert t["SAIL"]["energy"]["target"] == 6.02   # the entered FY 26-27 plan (the deck showed 6.03)
     assert t["BSP"]["coke"]["target"] == 407
     co2 = t["SAIL"]["co2"]
     assert co2["month_used"] in ("2026-08", "2026-09")

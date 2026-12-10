@@ -68,6 +68,7 @@ V2_ONLY_TABLES = {
     "rake_despatch_upload", "rake_export_despatch", "rake_slab_despatch",
     "rmt_ipt_row", "rmt_month", "rmt_plan_note", "rmt_stock_row",
     "unique_activity", "unique_activity_tag",
+    "worklog_job_skip", "major_unit_daily_history", "special_steel_ipt_actual",
 }
 
 # Every v1 -> v2 column rename of the SIMPLE tables, written by hand from
@@ -142,8 +143,10 @@ NON_SIMPLE_V2_COLUMNS: Dict[str, set] = {
 }
 
 # v2 columns of SIMPLE tables that are synthesised or left at their default
-# (no v1 source, so outside the map). None today; list any new one here.
-SYNTHESISED_V2_COLUMNS: Dict[str, set] = {}
+# (no v1 source, so outside the map). List any new one here.
+SYNTHESISED_V2_COLUMNS: Dict[str, set] = {
+    "item_capacity": {"capacity_type"},   # v1 rows were all operating capacity: the column default
+}
 
 _NUMERIC = {"tinyint", "smallint", "mediumint", "int", "bigint", "decimal", "float", "double"}
 _GROUP_COLS = ("report_month", "fy", "plant_code")

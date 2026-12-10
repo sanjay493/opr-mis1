@@ -32,6 +32,7 @@ function MajorUnitDailyEntryInner() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState(null);
+  const [showOld, setShowOld] = useState(false);
 
   const load = useCallback(async (code) => {
     setLoading(true);
@@ -43,6 +44,7 @@ function MajorUnitDailyEntryInner() {
       setRows(d.rows.map((r) => ({
         unit_label: r.unit_label, unit_of_measure: r.unit_of_measure,
         value: s(r.value), record_date: s(r.record_date), remarks: s(r.remarks),
+        history: r.history || [],
       })));
     } catch (err) {
       setStatus({ type: 'error', text: `Load failed: ${err.message}` });
@@ -53,6 +55,7 @@ function MajorUnitDailyEntryInner() {
 
   useEffect(() => { load(plant); }, [plant, load]);
 
+  const nOld = rows.reduce((n, r) => n + r.history.length, 0);
   const set = (idx, patch) => setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
 
   const save = async () => {
@@ -93,6 +96,12 @@ function MajorUnitDailyEntryInner() {
             {PLANTS.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
           </select>
         </Field>
+        <Field label="Previous records">
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+            <input type="checkbox" checked={showOld} onChange={(e) => setShowOld(e.target.checked)} />
+            Show previous records ({nOld})
+          </label>
+        </Field>
       </ContextBar>
 
       <Status status={status} />
@@ -117,7 +126,8 @@ function MajorUnitDailyEntryInner() {
             </thead>
             <tbody>
               {rows.map((r, idx) => (
-                <tr key={r.unit_label}>
+                <React.Fragment key={r.unit_label}>
+                <tr>
                   <td className={es.itemCell}>{r.unit_label}</td>
                   <td style={{ color: 'var(--ui-text-secondary)' }}>{r.unit_of_measure}</td>
                   <td className={es.r}>
@@ -133,6 +143,16 @@ function MajorUnitDailyEntryInner() {
                            className={cellClass({ text: true })} />
                   </td>
                 </tr>
+                {showOld && r.history.map((h) => (
+                  <tr key={h.record_date} style={{ color: 'var(--ui-text-secondary)', fontStyle: 'italic' }}>
+                    <td style={{ paddingLeft: 24 }}>↳ previous record</td>
+                    <td>{r.unit_of_measure}</td>
+                    <td className={es.r}>{s(h.value)}</td>
+                    <td>{h.record_date}</td>
+                    <td>{s(h.remarks)}{h.updated_by ? ` (entered by ${h.updated_by})` : ''}</td>
+                  </tr>
+                ))}
+                </React.Fragment>
               ))}
             </tbody>
           </table>

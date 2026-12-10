@@ -49,7 +49,8 @@ def test_design_renders_exactly_one_page(browser, design, photo_size):
     assert len(reader.pages) == 1
     # designs may wrap the title or set it in capitals
     text = " ".join(reader.pages[0].extract_text().split()).casefold()
-    for needle in ("Sep-2026", "1.723", "Operations Monthly Informatics", "MIS Group"):
+    month = "Sep'26" if design == "diamond" else "Sep-2026"   # Diamond prints the month as Sep'26 (f4a3014)
+    for needle in (month, "1.723", "Operations Monthly Informatics", "MIS Group"):
         assert needle.casefold() in text, needle
 
 

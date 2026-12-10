@@ -6777,8 +6777,11 @@ def api_major_unit_daily_get(plant_code: str):
     """This plant's registry (label/unit_of_measure, in display order) each
     merged with its current Daily record, if any — the /data-entry form's
     row list. A registry unit with no saved row yet comes back with
-    value/record_date/remarks all null."""
+    value/record_date/remarks all null. `history`: the records it replaced,
+    newest first (read-only on the form)."""
     saved = {r["unit_label"]: r for r in rmisc.get_major_unit_daily_records(plant_code)}
+    # shortcut: reads every plant's history to use one; fine at a few hundred rows
+    history = rmisc.get_major_unit_daily_history_all().get(plant_code.upper(), {})
     rows = []
     for i, unit in enumerate(page_major_unit_records.registry_for(plant_code)):
         row = saved.get(unit["label"])
@@ -6789,6 +6792,8 @@ def api_major_unit_daily_get(plant_code: str):
             "record_date": row["record_date"] if row else None,
             "remarks": row["remarks"] if row else None,
             "sort_order": i,
+            "history": [{k: h[k] for k in ("value", "record_date", "remarks", "updated_by")}
+                        for h in history.get(unit["label"], [])],
         })
     return {"plant_code": plant_code, "rows": rows}
 
