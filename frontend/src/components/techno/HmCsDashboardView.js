@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { API_BASE, selStyle, th, cell, ErrorBox, EmptyState, fmtNum, MONTH_ABBR } from './shared';
+import { API_BASE, selStyle, th, cell, ErrorBox, EmptyState, MONTH_ABBR } from './shared';
 import { ReportPage } from '../reports/ReportUI';
 
 const fyLabel = (fy) => `${fy}-${String((fy + 1) % 100).padStart(2, '0')}`;
 const monthHead = (ym) => `${MONTH_ABBR[parseInt(ym.slice(5, 7), 10) - 1]}-${ym.slice(2, 4)}`;
-const num = (v) => fmtNum(v ?? 0, 1);
+const num = (v, d) => (v ?? 0).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
 const ratio = (v) => (v ?? 0).toFixed(3);
 
 const ROWS = [
@@ -21,6 +21,7 @@ const heading = { fontSize: '12pt', fontWeight: 700, margin: '4px 0 8px' };
 export default function HmCsDashboardView() {
   const [fys, setFys] = useState([]);
   const [fy, setFy] = useState('');
+  const [decimals, setDecimals] = useState(1);   // first table only
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
@@ -59,6 +60,10 @@ export default function HmCsDashboardView() {
           <select value={fy} onChange={(e) => setFy(e.target.value)} style={selStyle} aria-label="Financial year">
             {fys.map((y) => <option key={y} value={y}>{fyLabel(y)}</option>)}
           </select>
+          <label style={{ fontSize: '10.5pt', fontWeight: 600 }}>Decimals</label>
+          <select value={decimals} onChange={(e) => setDecimals(Number(e.target.value))} style={selStyle} aria-label="Decimal places (production table)">
+            {[0, 1, 2, 3].map((d) => <option key={d} value={d}>{d}</option>)}
+          </select>
           {loading && <span style={{ color: '#5f6368', fontSize: '10pt' }}>Loading…</span>}
         </>
       }
@@ -85,9 +90,9 @@ export default function HmCsDashboardView() {
                     {ri === 0 && <td rowSpan={ROWS.length} style={{ ...cell, fontWeight: 800, verticalAlign: 'middle', borderBottom: '2px solid #dadce0' }}>{p.plant}</td>}
                     <td style={{ ...cell, fontWeight: 600, ...(ri === ROWS.length - 1 ? { borderBottom: '2px solid #dadce0' } : {}) }}>{row.label}</td>
                     {p[row.key].months.map((v, i) => (
-                      <td key={i} style={{ ...cell, textAlign: 'right', ...(ri === ROWS.length - 1 ? { borderBottom: '2px solid #dadce0' } : {}) }}>{num(v)}</td>
+                      <td key={i} style={{ ...cell, textAlign: 'right', ...(ri === ROWS.length - 1 ? { borderBottom: '2px solid #dadce0' } : {}) }}>{num(v, decimals)}</td>
                     ))}
-                    <td style={{ ...cell, textAlign: 'right', fontWeight: 700, backgroundColor: '#fef7e0', ...(ri === ROWS.length - 1 ? { borderBottom: '2px solid #dadce0' } : {}) }}>{num(p[row.key].total)}</td>
+                    <td style={{ ...cell, textAlign: 'right', fontWeight: 700, backgroundColor: '#fef7e0', ...(ri === ROWS.length - 1 ? { borderBottom: '2px solid #dadce0' } : {}) }}>{num(p[row.key].total, decimals)}</td>
                   </tr>
                 )))}
               </tbody>
