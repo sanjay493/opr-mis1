@@ -434,8 +434,8 @@ _ROWS = [
     ("Sinter Fe",           "%",        "sinter_fe", None, 2, {}),
     ("BF Slag Rate",        "kg/THM",   "bf", "slag_rate", 0, {}),
     (None, "", _SPACER, None, 0, {}),
-    ("HM Sent to PCM/Sand Pit/Dry Pit", "'000 T", "general", "hm_to_pcm_sandpit_drypit", 1, {"label_rowspan": 2}),
-    (None,                  "%",        "ratio_general_prod", ("hm_to_pcm_sandpit_drypit", ["Hot Metal"]), 1, {"continuation": True}),
+    ("HM Sent to PCM/Sand Pit/Dry Pit", "'000 T", "pcm_ytd", None, 1, {"label_rowspan": 2}),
+    (None,                  "%",        "pcm_pct", ["Hot Metal"], 1, {"continuation": True}),
     # Same figure as page 6's CS to HM Ratio heatmap, last (Apr-report month) column.
     ("CS to HM Ratio",            "--",       "cs_hm", None, 3, {"note": "PCM/Sand Pit/Dry Pit/ASP excluded"}),
     ("TMI",                       "kg/TCS",   "sms_join", "tmi", 0, {}),
@@ -531,8 +531,9 @@ def generate_key_parameters(report_month: str) -> dict:
     # _value_added_qty_and_pct's docstring.
     vap_by_plant = {p: _value_added_qty_and_pct(p, ytd_months, production) for p in PLANTS}
     ss_fs_by_plant = {p: _ss_in_fs_qty_and_pct(p, ytd_months, production) for p in PLANTS}
-    from page5_6 import cs_hm_ratio_ytd
+    from page5_6 import cs_hm_ratio_ytd, hm_to_pcm_ytd
     cs_hm = cs_hm_ratio_ytd(report_month)
+    pcm_ytd = hm_to_pcm_ytd(report_month)
 
     # Rows between the "Major Efficiency Parameters"
     # section header and whatever ends it (the next section header, or the
@@ -645,6 +646,12 @@ def generate_key_parameters(report_month: str) -> dict:
             elif kind == "ratio_prod":
                 num = _prod_val(plant, [spec[0]], production, 6, ytd_months)
                 den = _prod_val(plant, [spec[1]], production, 6, ytd_months)
+                v = _round(num / den * 100, dp) if num is not None and den else None
+            elif kind == "pcm_ytd":
+                v = _round(pcm_ytd.get(plant), dp)
+            elif kind == "pcm_pct":
+                num = pcm_ytd.get(plant)
+                den = _prod_val(plant, spec, production, 6, ytd_months)
                 v = _round(num / den * 100, dp) if num is not None and den else None
             elif kind == "ratio_general_prod":
                 gkey, prod_items = spec
