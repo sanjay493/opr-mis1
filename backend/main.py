@@ -6528,18 +6528,18 @@ def api_rail_report(report_month: str = Query(default="")):
 
 
 @app.get("/api/rail-report/grid")
-def api_rail_report_grid(financial_year: str = Query(...)):
-    """Editable single-FY grid: {metric, label, value, note} for the 9
-    entered metrics of one financial year, plus the standing footer
-    remarks (shared across every FY, not scoped to financial_year)."""
-    fy_data = rmisc.get_rail_report_data([financial_year]).get(financial_year, {})
+def api_rail_report_grid(month: str = Query(..., description="YYYY-MM")):
+    """Editable single-month grid: {metric, label, value, note} for the 9
+    entered metrics of one month, plus the standing footer remarks (shared
+    across every month). The report sums an FY's months."""
+    saved = {r["metric"]: r for r in rmisc.rail_report_monthly_rows(month, month)}
     rows = [
         {"metric": code, "label": page_rail_report.RAW_METRIC_LABEL[code],
-         "value": fy_data.get(code, {}).get("value"), "note": fy_data.get(code, {}).get("note")}
+         "value": saved.get(code, {}).get("value"), "note": saved.get(code, {}).get("note")}
         for code in page_rail_report.RAW_METRIC_CODES
     ]
     return {
-        "financial_year": financial_year,
+        "month": month,
         "rows": rows,
         "notes": [{"sort_order": so, "note_text": t} for so, t in rtx.get_rail_report_notes()],
     }
@@ -6548,10 +6548,10 @@ def api_rail_report_grid(financial_year: str = Query(...)):
 @app.post("/api/rail-report/grid")
 async def api_rail_report_grid_save(payload: dict):
     """Save the grid editor. payload:
-      { financial_year, rows: [{metric, value, note}], notes: [{sort_order, note_text}] }"""
-    fy = payload.get("financial_year")
-    if not fy:
-        raise HTTPException(status_code=400, detail="financial_year is required")
+      { month, rows: [{metric, value, note}], notes: [{sort_order, note_text}] }"""
+    month = payload.get("month")
+    if not month:
+        raise HTTPException(status_code=400, detail="month is required")
 
     def _f(v):
         try:
@@ -6559,11 +6559,14 @@ async def api_rail_report_grid_save(payload: dict):
         except (ValueError, TypeError):
             return None
 
-    if payload.get("rows"):
-        rmisc.save_rail_report_data([{
-            "financial_year": fy, "metric": r["metric"],
-            "value": _f(r.get("value")), "note": (r.get("note") or "").strip() or None,
-        } for r in payload["rows"]])
+    if payload.get("rows") is not None:
+        try:
+            rmisc.save_rail_report_month(month, [{
+                "metric": r["metric"], "value": _f(r.get("value")),
+                "note": (r.get("note") or "").strip() or None,
+            } for r in payload["rows"]], None)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
     if payload.get("notes") is not None:
         rtx.save_rail_report_notes(payload["notes"])
     return {"status": "ok"}

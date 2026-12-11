@@ -42,6 +42,7 @@ limits are checked where the v1 column differs in name or width from v2's
 and units are resolved or created after the bump.
 """
 import json
+import re
 from typing import Any, Dict, List, Optional
 
 import pymysql
@@ -234,6 +235,46 @@ def save_rail_report_data(rows: List[Dict[str, Any]]) -> int:
         conn.commit()
     finally:
         conn.close()
+    return len(rows)
+
+
+def rail_report_monthly_rows(first_month: str, last_month: str) -> List[dict]:
+    """[{report_month, metric, value, note}] for first_month..last_month
+    (v2-only table rail_prod_despatch_monthly)."""
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT report_month, metric, value, note FROM rail_prod_despatch_monthly "
+                    "WHERE report_month BETWEEN %s AND %s ORDER BY report_month, metric",
+                    (first_month, last_month))
+        return [dict(zip(("report_month", "metric", "value", "note"), r)) for r in cur.fetchall()]
+    finally:
+        conn.close()
+
+
+def save_rail_report_month(report_month: str, rows: List[Dict[str, Any]], user: Optional[str]) -> int:
+    """Replace one month's rail_prod_despatch_monthly rows with
+    [{metric, value, note}] in one transaction. -> rows saved."""
+    month = _keys.fit_month(report_month)
+    _keys.check_month(month)
+    _keys.fits("updated_by", user, 64)
+    for r in rows:
+        _keys.fits("metric", r["metric"], 32, nullable=False)
+        _keys.fits("note", r.get("note"), 64)
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        _ver.bump(cur)
+        _keys.ensure_month(cur, month, bump=False)
+        cur.execute("DELETE FROM rail_prod_despatch_monthly WHERE report_month = %s", (month,))
+        if rows:
+            cur.executemany("INSERT INTO rail_prod_despatch_monthly (report_month, metric, value, note,"
+                            " updated_at, updated_by) VALUES (%s, %s, %s, %s, NOW(), %s)",
+                            [(month, r["metric"], r.get("value"), r.get("note"), user) for r in rows])
+        conn.commit()
+    finally:
+        conn.close()
+    activity_context.record(f"rail_prod_despatch/{month}", None, {"metrics": len(rows)})
     return len(rows)
 
 
@@ -479,6 +520,28 @@ def save_major_unit_daily_record(plant_code: str, unit_label: str, value: Option
                 updated_at = new.updated_at
         """, (plant_code, unit_id, unit_of_measure, value, record_date, remarks,
               sort_order, updated_by, updated_at))
+        # The current record is the newest-dated one, not the last entered:
+        # an older-dated entry goes to history and the newer one comes back.
+        newest = cur.execute(
+            "SELECT unit_of_measure, value, record_date, remarks, updated_by FROM major_unit_daily_history "
+            "WHERE plant_code = %s AND unit_id = %s ORDER BY record_date DESC LIMIT 1",
+            (plant_code, unit_id)).fetchone()
+        iso = re.compile(r"\d{4}-\d{2}-\d{2}")  # free-text dates are stored verbatim and can't be ordered
+        if (newest is not None and value is not None and iso.fullmatch(record_date or "")
+                and iso.fullmatch(newest[2] or "") and newest[2] > record_date):
+            cur.execute("""
+                INSERT INTO major_unit_daily_history
+                    (plant_code, unit_id, record_date, unit_of_measure, value, remarks, updated_by, archived_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                AS new ON DUPLICATE KEY UPDATE
+                    unit_of_measure = new.unit_of_measure, value = new.value, remarks = new.remarks,
+                    updated_by = new.updated_by, archived_at = new.archived_at
+            """, (plant_code, unit_id, record_date, unit_of_measure, value, remarks, updated_by, updated_at))
+            cur.execute("UPDATE major_unit_daily_record SET unit_of_measure = %s, value = %s, record_date = %s, "
+                        "remarks = %s, updated_by = %s WHERE plant_code = %s AND unit_id = %s",
+                        (newest[0], newest[1], newest[2], newest[3], newest[4], plant_code, unit_id))
+            cur.execute("DELETE FROM major_unit_daily_history WHERE plant_code = %s AND unit_id = %s "
+                        "AND record_date = %s", (plant_code, unit_id, newest[2]))
         conn.commit()
     finally:
         conn.close()

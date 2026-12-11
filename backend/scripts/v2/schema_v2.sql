@@ -971,6 +971,20 @@ CREATE TABLE rail_prod_despatch (
     PRIMARY KEY (fy, metric)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- v2-only. Rail Production & Dispatch entered per month; page_rail_report
+-- sums an FY's months (an FY with none falls back to rail_prod_despatch).
+CREATE TABLE rail_prod_despatch_monthly (
+    report_month CHAR(7)     NOT NULL,
+    metric       VARCHAR(32) NOT NULL,
+    value        DOUBLE      NULL,
+    note         VARCHAR(64) NULL,
+    updated_at   DATETIME    NOT NULL,
+    updated_by   VARCHAR(64) NULL,
+    -- repo.misc.rail_report_monthly_rows (WHERE report_month BETWEEN ...), save_rail_report_month
+    PRIMARY KEY (report_month, metric),
+    CONSTRAINT fk_rail_prod_despatch_month FOREIGN KEY (report_month) REFERENCES cal_month (report_month)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 
 -- =============================================================================
 -- MINES (already normalised in v1, renamed to singular nouns)

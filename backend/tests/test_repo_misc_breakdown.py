@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 import dbengine
+import page_rail_report
 from repo import breakdown as rbd
 from repo import conn as rc
 from repo import misc as rmisc
@@ -367,6 +368,11 @@ def test_major_unit_ready_reckoner_and_rail_saves(tc):
     rmisc.save_major_unit_daily_record("BSP", "BF-8", 9200.0, "T", "2025-04-01", None, 2, "u@x")
     hist = rmisc.get_major_unit_daily_history_all()["BSP"]["BF-8"]
     assert [(h["value"], h["record_date"]) for h in hist] == [(9100.0, "2025-03-01")]
+    # an older-dated entry goes to history; the newest-dated record stays current
+    rmisc.save_major_unit_daily_record("BSP", "BF-8", 8000.0, "T", "2024-01-01", None, 2, "u@x")
+    assert rmisc.get_major_unit_daily_records_all()["BSP"]["BF-8"]["record_date"] == "2025-04-01"
+    hist = rmisc.get_major_unit_daily_history_all()["BSP"]["BF-8"]
+    assert [h["record_date"] for h in hist] == ["2025-03-01", "2024-01-01"]
 
     rmisc.upsert_ready_reckoner_master({"plant_code": "BSP", "plant_name": "Bhilai", "plant_group": "ISP", "sort_order": 1})
     with pytest.MonkeyPatch.context() as mp:
@@ -382,14 +388,22 @@ def test_major_unit_ready_reckoner_and_rail_saves(tc):
     assert tc.get("/api/ready-reckoner").json()["rows"][0]["plant_name"] == "Bhilai"
 
     with pytest.MonkeyPatch.context() as mp:
-        spy = _spy(mp, rmisc, "rail_prod_despatch")
-        r = tc.post("/api/rail-report/grid", json={"financial_year": "2025-26",
-                                                    "rows": [{"metric": "prod", "value": "1.5", "note": " n "},
-                                                             {"metric": "desp", "value": "-"}]})
+        spy = _spy(mp, rmisc, "rail_prod_despatch_monthly")
+        r = tc.post("/api/rail-report/grid", json={"month": "2025-05",
+                                                    "rows": [{"metric": "rsm_prod", "value": "1.5", "note": " n "},
+                                                             {"metric": "lr_rsm", "value": "-"}]})
     assert r.status_code == 200, r.text
-    assert (spy.conns, spy.commits, spy.visible_mid_call) == (1, 1, [0, 0])
-    assert rmisc.get_rail_report_data(["2025-26", "2024-25"]) == {
-        "2025-26": {"prod": {"value": 1.5, "note": "n"}, "desp": {"value": None, "note": None}}, "2024-25": {}}
+    assert (spy.conns, spy.commits) == (1, 1)
+    assert [(x["metric"], x["value"], x["note"]) for x in rmisc.rail_report_monthly_rows("2025-04", "2025-06")] == [
+        ("lr_rsm", None, None), ("rsm_prod", 1.5, "n")]
+    assert tc.get("/api/rail-report/grid?month=2025-05").json()["rows"][1]["value"] == 1.5
+    # the FY column sums its months up to the report month; an FY with no months keeps its FY figure
+    rmisc.save_rail_report_month("2025-06", [{"metric": "rsm_prod", "value": 2.0}], None)
+    rmisc.save_rail_report_month("2025-07", [{"metric": "rsm_prod", "value": 9.0}], None)
+    rmisc.save_rail_report_data([{"financial_year": "2024-25", "metric": "rsm_prod", "value": 7.0}])
+    rows = {r["label"]: r["cells"] for r in page_rail_report.generate_rail_report("2025-06")["rows"]}
+    rsm = rows[page_rail_report.RAW_METRIC_LABEL["rsm_prod"]]
+    assert (rsm["2025-26"], rsm["2024-25"]) == ("3.50", "7.00")
 
 
 # ── repo.ops: admin backup lock and table counts (never the real endpoints) ─

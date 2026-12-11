@@ -5,13 +5,13 @@ pdf.py's _LANDSCAPE_TYPES handling), inserted right after Segment Wise
 Production (page 18), before the Special Steel plant pages (page 19).
 
 One column per financial year (Apr-Mar) from RAIL_HISTORY_START_FY_YEAR
-through the report month's own FY; the report month's own (open) FY holds a
-running Apr-<report month> cumulative in the same row, not auto-summed from
-anything (same "typed in directly" convention as Cost Trend's till_month) —
-its column is simply labelled "Till <Mon>'YY" instead of a closed "YYYY-YY".
+through the report month's own FY; the report month's own (open) FY column
+is labelled "Apr'YY to <Mon>'YY" instead of a closed "YYYY-YY".
 
-9 metrics are entered directly (rail_prod_despatch, one row per
-financial_year x metric, via /data-entry/rail-report); 4 are computed here
+9 metrics are entered month by month (rail_prod_despatch_monthly, via
+/data-entry/rail-report); an FY's column is the sum of its months up to the
+report month. An FY with no monthly rows shows its older FY-level figure
+(rail_prod_despatch, entered before monthly entry); 4 are computed here
 at read time from those 9, per the source PDF:
   - % LR in RSM Prime Prod        = LR Prod at RSM / Total Prime Rail Prod. at RSM
   - Total Prime Rail Prod.        = Prod. at RSM + Prod. at URM (None only if both missing)
@@ -97,6 +97,17 @@ def generate_rail_report(report_month: str) -> dict:
     fys = [_fy_label(y) for y in range(RAIL_HISTORY_START_FY_YEAR, cur_start + 1)]
 
     data = rmisc.get_rail_report_data(fys)
+    # An FY with monthly entries shows their sum (Apr..report month for the
+    # open FY) in place of its typed-in FY figure; R350HT's note is the
+    # latest month's that has one.
+    summed = {}
+    for r in rmisc.rail_report_monthly_rows(f"{RAIL_HISTORY_START_FY_YEAR}-04", report_month):
+        fy = month_utils.get_fy_for_month(r["report_month"])
+        cell = summed.setdefault(fy, {}).setdefault(r["metric"], {"value": None, "note": None})
+        if r["value"] is not None:
+            cell["value"] = (cell["value"] or 0) + r["value"]
+        cell["note"] = r["note"] or cell["note"]
+    data.update(summed)
 
     def v(fy, metric):
         cell = data.get(fy, {}).get(metric)

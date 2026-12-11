@@ -246,7 +246,7 @@ def test_phys_and_rail_notes_replace_commit_once(tc, monkeypatch):
     assert rtx.get_ss_phys_notes("2026-27") == [(1, "a"), (2, "b")]
     with pytest.MonkeyPatch.context() as mp:
         spy = _spy_rc(mp, "report_text")
-        r = tc.post("/api/rail-report/grid", json={"financial_year": "2026-27",
+        r = tc.post("/api/rail-report/grid", json={"month": "2026-04",
                                                    "notes": [{"sort_order": 1, "note_text": "n1"}]})
         assert r.json() == {"status": "ok"}
         assert (spy.connects, spy.commits, spy.visible_mid_call) == (1, 1, [2, 2])  # v2 report_text also holds the 2 committed phys-note rows
