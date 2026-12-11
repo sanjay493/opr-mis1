@@ -28,6 +28,8 @@ function IronOreRakesEntryInner() {
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState(null);
+  // View filters only: they hide rows on screen, Save still sends every row.
+  const [filter, setFilter] = useState({ group: '', mine_code: '', wagon_codes: [], dest: '' });
 
   const fill = (d) => {
     setMines(d.mines);
@@ -63,7 +65,11 @@ function IronOreRakesEntryInner() {
     setRows((prev) => prev.map((r, j) => (j === i ? { ...r, [key]: v } : r)));
     setDirty(true);
   };
-  const addRow = () => { setRows((prev) => [...prev, blankRow()]); setDirty(true); };
+  // A new row starts with the active filters, so it does not vanish from view.
+  const addRow = () => {
+    setRows((prev) => [...prev, { ...blankRow(), mine_code: filter.mine_code, wagon_code: filter.wagon_codes.length === 1 ? filter.wagon_codes[0] : '', dest: filter.dest }]);
+    setDirty(true);
+  };
   const removeRow = (i) => { setRows((prev) => prev.filter((_, j) => j !== i)); setDirty(true); };
 
   const groupOf = Object.fromEntries(mines.map((m) => [m.code, m.group]));
@@ -71,6 +77,39 @@ function IronOreRakesEntryInner() {
   rows.forEach((r) => {
     if (groupOf[r.mine_code]) totals[groupOf[r.mine_code]] += num(r.rakes);
   });
+
+  // Choosing a group drops a mine that is not in it.
+  const setF = (key, v) => setFilter((prev) => ({
+    ...prev,
+    [key]: v,
+    ...(key === 'group' && v && groupOf[prev.mine_code] !== v ? { mine_code: '' } : {}),
+  }));
+  const filtering = Object.values(filter).some((v) => (Array.isArray(v) ? v.length : v));
+  const toggleWagon = (code) => setFilter((prev) => ({
+    ...prev,
+    wagon_codes: prev.wagon_codes.includes(code) ? prev.wagon_codes.filter((c) => c !== code) : [...prev.wagon_codes, code],
+  }));
+  const visible = rows.map((r, i) => ({ r, i })).filter(({ r }) => (
+    (!filter.group || groupOf[r.mine_code] === filter.group)
+    && (!filter.mine_code || r.mine_code === filter.mine_code)
+    && (!filter.wagon_codes.length || filter.wagon_codes.includes(r.wagon_code))
+    && (!filter.dest || r.dest === filter.dest)
+  ));
+  // Each dropdown offers only what the other filters leave: a group's own
+  // mines, and the wagon types / destinations present in the matching rows
+  // (a value already chosen stays listed so it can be cleared).
+  const rowsFor = (skip) => rows.filter((r) => (
+    (skip === 'group' || !filter.group || groupOf[r.mine_code] === filter.group)
+    && (skip === 'mine_code' || !filter.mine_code || r.mine_code === filter.mine_code)
+    && (skip === 'wagon_codes' || !filter.wagon_codes.length || filter.wagon_codes.includes(r.wagon_code))
+    && (skip === 'dest' || !filter.dest || r.dest === filter.dest)
+  ));
+  const present = (skip, key) => new Set(rowsFor(skip).map((r) => r[key]));
+  const mineOpts = mines.filter((m) => (!filter.group || m.group === filter.group)
+    && (present('mine_code', 'mine_code').has(m.code) || m.code === filter.mine_code));
+  const wagonOpts = wagons.filter((w) => present('wagon_codes', 'wagon_code').has(w.code) || filter.wagon_codes.includes(w.code));
+  const destOpts = dests.filter((d) => present('dest', 'dest').has(d.code) || d.code === filter.dest);
+  const shownTotal = visible.reduce((a, { r }) => a + num(r.rakes), 0);
 
   const save = async () => {
     const typed = rows.filter((r) => r.mine_code || r.wagon_code || r.dest || r.rakes.trim());
@@ -129,6 +168,39 @@ function IronOreRakesEntryInner() {
         <Section title={`Rakes loaded (${reportMonth})`}
                  sub={`OGOM ${round2(totals.OGOM)} · JGOM ${round2(totals.JGOM)} · EGOM ${round2(totals.OGOM + totals.JGOM)} · CGOM ${round2(totals.CGOM)} · Total ${round2(totals.OGOM + totals.JGOM + totals.CGOM)}`}
                  actions={<button type="button" className={`${wb.btn} ${wb.btnSm}`} onClick={addRow}>+ Add row</button>}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', marginBottom: 10 }}>
+            <select className={wb.select} aria-label="Filter by mines group" value={filter.group} onChange={(e) => setF('group', e.target.value)}>
+              <option value="">All groups</option>
+              {['OGOM', 'JGOM', 'CGOM'].map((g) => <option key={g} value={g}>{g}</option>)}
+            </select>
+            <select className={wb.select} aria-label="Filter by mine" value={filter.mine_code} onChange={(e) => setF('mine_code', e.target.value)}>
+              <option value="">All mines</option>
+              {mineOpts.map((m) => <option key={m.code} value={m.code}>{m.code} ({m.group})</option>)}
+            </select>
+            <details style={{ position: 'relative' }}>
+              <summary className={wb.select} style={{ cursor: 'pointer', listStyle: 'none' }} aria-label="Filter by wagon types">
+                {filter.wagon_codes.length ? `Wagon types (${filter.wagon_codes.length})` : 'All wagon types'} ▾
+              </summary>
+              <div style={{ position: 'absolute', zIndex: 5, background: 'var(--surface, #fff)', border: '1px solid #ccc', borderRadius: 4, padding: 8, minWidth: 220 }}>
+                {wagonOpts.map((w) => (
+                  <label key={w.code} style={{ display: 'block', whiteSpace: 'nowrap' }}>
+                    <input type="checkbox" checked={filter.wagon_codes.includes(w.code)} onChange={() => toggleWagon(w.code)} /> {w.name} ({w.code})
+                  </label>
+                ))}
+              </div>
+            </details>
+            <select className={wb.select} aria-label="Filter by destination" value={filter.dest} onChange={(e) => setF('dest', e.target.value)}>
+              <option value="">All destinations</option>
+              {destOpts.map((d) => <option key={d.code} value={d.code}>{d.name} ({d.code})</option>)}
+            </select>
+            {filtering && (
+              <>
+                <span>Showing {visible.length} of {rows.length} rows · {round2(shownTotal)} rakes</span>
+                <button type="button" className={`${wb.btn} ${wb.btnSm}`}
+                        onClick={() => setFilter({ group: '', mine_code: '', wagon_codes: [], dest: '' })}>Clear filters</button>
+              </>
+            )}
+          </div>
           <table className={es.table}>
             <thead>
               <tr>
@@ -140,7 +212,7 @@ function IronOreRakesEntryInner() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
+              {visible.map(({ r, i }) => (
                 <tr key={i}>
                   <td>
                     <select className={wb.select} value={r.mine_code} aria-label="Mine" onChange={(e) => set(i, 'mine_code', e.target.value)}>
