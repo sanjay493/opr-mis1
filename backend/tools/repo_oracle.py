@@ -148,7 +148,7 @@ WRITE_FUNCTIONS = {
     "misc": ("deactivate_cover_photo", "delete_unique_activity", "insert_cover_photo", "insert_external_bf", "insert_external_bf_data",
              "rename_major_unit_label", "replace_cover_setting", "save_macro_indicators",
              "save_major_unit_daily_record", "save_market_price_trend", "save_pdf_item_alias",
-             "save_rail_report_data", "save_ready_reckoner_content", "save_ready_reckoner_image",
+             "save_rail_report_data", "save_rail_report_metric", "save_rail_report_month", "save_ready_reckoner_content", "save_ready_reckoner_image",
              "update_external_bf", "update_external_bf_data", "upsert_bf_sail_meta", "upsert_power_value",
              "save_rmt_plan_manual", "save_unique_activity", "upsert_ready_reckoner_master", "upsert_steel_sector_performance"),
     "ops": ("add_admin_notification", "complete_todo_job", "delete_allowed_email", "delete_todo_job",

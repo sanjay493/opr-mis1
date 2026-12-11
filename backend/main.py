@@ -6572,6 +6572,63 @@ async def api_rail_report_grid_save(payload: dict):
     return {"status": "ok"}
 
 
+def _rail_item_months(first: str, last: str) -> list:
+    for m in (first, last):
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", m or ""):
+            raise HTTPException(status_code=400, detail="from and to must be YYYY-MM")
+    if first > last:
+        raise HTTPException(status_code=400, detail="from must not be after to")
+    months, m = [], first
+    while m <= last:
+        months.append(m)
+        m = month_utils.shift_month(m, 1)
+    if len(months) > 120:
+        raise HTTPException(status_code=400, detail="at most 120 months at a time")
+    return months
+
+
+@app.get("/api/rail-report/item")
+def api_rail_report_item(metric: str = Query(...), first: str = Query(..., alias="from"),
+                         last: str = Query(..., alias="to")):
+    """One entered metric over a month range: {metric, label, metrics, months:
+    [{month, value, note}]} (months with nothing saved have null value/note)."""
+    if metric not in page_rail_report.RAW_METRIC_LABEL:
+        raise HTTPException(status_code=400, detail=f"unknown metric {metric}")
+    months = _rail_item_months(first, last)
+    saved = {r["report_month"]: r for r in rmisc.rail_report_monthly_rows(first, last) if r["metric"] == metric}
+    return {
+        "metric": metric, "label": page_rail_report.RAW_METRIC_LABEL[metric],
+        "metrics": [{"code": c, "label": page_rail_report.RAW_METRIC_LABEL[c]} for c in page_rail_report.RAW_METRIC_CODES],
+        "months": [{"month": m, "value": saved.get(m, {}).get("value"), "note": saved.get(m, {}).get("note")}
+                   for m in months],
+    }
+
+
+@app.post("/api/rail-report/item")
+async def api_rail_report_item_save(payload: dict):
+    """payload: {metric, months: [{month, value, note}]}. Only this metric's
+    entries for the listed months change; a blank month is removed."""
+    metric = payload.get("metric")
+    if metric not in page_rail_report.RAW_METRIC_LABEL:
+        raise HTTPException(status_code=400, detail=f"unknown metric {metric}")
+
+    def _f(v):
+        try:
+            return float(v) if v not in (None, "", "-") else None
+        except (ValueError, TypeError):
+            raise HTTPException(status_code=400, detail=f"not a number: {v}")
+
+    rows = payload.get("months") or []
+    months = _rail_item_months(min(r["month"] for r in rows), max(r["month"] for r in rows)) if rows else []
+    try:
+        rmisc.save_rail_report_metric(metric, [{
+            "report_month": r["month"], "value": _f(r.get("value")),
+            "note": (r.get("note") or "").strip() or None} for r in rows], None)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"status": "ok", "months": len(months)}
+
+
 # ---------------------------------------------------------------------------
 # "Details of Rakes Detention Plant Wise" (RAKE_DETENTION_* pages) — the
 # report data + its data-entry editor. See page_rake_detention.py and

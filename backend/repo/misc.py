@@ -278,6 +278,39 @@ def save_rail_report_month(report_month: str, rows: List[Dict[str, Any]], user: 
     return len(rows)
 
 
+def save_rail_report_metric(metric: str, rows: List[Dict[str, Any]], user: Optional[str]) -> int:
+    """Save one metric over several months, [{report_month, value, note}],
+    leaving the other metrics and months as they are. A row with no value and
+    no note removes that month's entry. One transaction. -> months written."""
+    _keys.fits("metric", metric, 32, nullable=False)
+    _keys.fits("updated_by", user, 64)
+    rows = [dict(r, report_month=_keys.fit_month(r["report_month"])) for r in rows]
+    for r in rows:
+        _keys.check_month(r["report_month"])
+        _keys.fits("note", r.get("note"), 64)
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        _ver.bump(cur)
+        for r in rows:
+            month, value, note = r["report_month"], r.get("value"), r.get("note")
+            if value is None and note is None:
+                cur.execute("DELETE FROM rail_prod_despatch_monthly WHERE report_month = %s AND metric = %s",
+                            (month, metric))
+                continue
+            _keys.ensure_month(cur, month, bump=False)
+            cur.execute("INSERT INTO rail_prod_despatch_monthly (report_month, metric, value, note,"
+                        " updated_at, updated_by) VALUES (%s, %s, %s, %s, NOW(), %s)"
+                        " ON DUPLICATE KEY UPDATE value = VALUES(value), note = VALUES(note),"
+                        " updated_at = NOW(), updated_by = VALUES(updated_by)",
+                        (month, metric, value, note, user))
+        conn.commit()
+    finally:
+        conn.close()
+    activity_context.record(f"rail_prod_despatch/{metric}", None, {"months": len(rows)})
+    return len(rows)
+
+
 # ── "Ready Reckoner" (Annexure-1: 5 ISPs / Annexure-2: 3 SSPs) ─────────────
 
 _READY_RECKONER_COLS = (

@@ -9,7 +9,7 @@ import { EmbeddedContext } from '@/components/EmbeddedContext';
 import { groupById, tabHref } from './entryGroups';
 import s from './EntryTabs.module.css';
 
-const STANDALONE = new Set(['op-plan', 'op-plan-upload', 'rmt-plan', 'rail-report',
+const STANDALONE = new Set(['op-plan', 'op-plan-upload', 'rmt-plan',
   'special-steel-physical', 'special-steel-ipt', 'special-steel-ipt-actual']);
 
 const loading = () => <div className={s.loading}>Loading…</div>;
@@ -32,6 +32,8 @@ const FORMS = {
   'market-intel': dynamic(() => import('./market-intel/Form'), { loading }),
   'bf-benchmark': dynamic(() => import('./bf-benchmark/Form'), { loading }),
   'rail-loading': dynamic(() => import('./rail-loading/Form'), { loading }),
+  'rail-report': dynamic(() => import('./rail-report/Form'), { loading }),
+  'rail-report-item': dynamic(() => import('./rail-report-item/Form'), { loading }),
   'iron-ore-rakes': dynamic(() => import('./iron-ore-rakes/Form'), { loading }),
   'rake-despatch': dynamic(() => import('./rake-despatch/Form'), { loading }),
   'mining-leases': dynamic(() => import('./mining-leases/Form'), { loading }),

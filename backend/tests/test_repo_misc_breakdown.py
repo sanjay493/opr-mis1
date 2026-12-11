@@ -406,6 +406,22 @@ def test_major_unit_ready_reckoner_and_rail_saves(tc):
     assert (rsm["2025-26"], rsm["2024-25"]) == ("3.50", "7.00")
 
 
+def test_rail_report_item_range_saves_one_metric_only(tc):
+    rmisc.save_rail_report_month("2025-04", [{"metric": "lr_rsm", "value": 1.0}], None)
+    r = tc.post("/api/rail-report/item", json={"metric": "rsm_prod", "months": [
+        {"month": "2025-04", "value": "2.5"}, {"month": "2025-05", "value": "3"}, {"month": "2025-06", "value": ""}]})
+    assert r.status_code == 200, r.text
+    got = tc.get("/api/rail-report/item?metric=rsm_prod&from=2025-04&to=2025-06").json()
+    assert [(m["month"], m["value"]) for m in got["months"]] == [("2025-04", 2.5), ("2025-05", 3.0), ("2025-06", None)]
+    # another metric of the same month is untouched; a blank month removes the entry
+    assert [x["value"] for x in rmisc.rail_report_monthly_rows("2025-04", "2025-04") if x["metric"] == "lr_rsm"] == [1.0]
+    tc.post("/api/rail-report/item", json={"metric": "rsm_prod", "months": [{"month": "2025-05", "value": ""}]})
+    assert [x["report_month"] for x in rmisc.rail_report_monthly_rows("2025-04", "2025-06")
+            if x["metric"] == "rsm_prod"] == ["2025-04"]
+    assert tc.post("/api/rail-report/item", json={"metric": "nope", "months": []}).status_code == 400
+    assert tc.get("/api/rail-report/item?metric=rsm_prod&from=2025-06&to=2025-04").status_code == 400
+
+
 # ── repo.ops: admin backup lock and table counts (never the real endpoints) ─
 
 def test_admin_backup_lock_and_live_counts(mysql_db, monkeypatch):

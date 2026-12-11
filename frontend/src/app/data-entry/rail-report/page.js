@@ -1,6 +1,12 @@
-import Form from '@/components/entry/rail-report/Form';
+import { Suspense } from 'react';
+import EntryTabs from '@/components/entry/EntryTabs';
 
-// Standalone page (Enter menu), not a tab of a grouped entry page.
+// Grouped entry page — tabs are defined in components/entry/entryGroups.js.
+// EntryTabs reads ?tab= via useSearchParams, hence the Suspense boundary.
 export default function Page() {
-  return <Form />;
+  return (
+    <Suspense fallback={null}>
+      <EntryTabs groupId="rail-report" />
+    </Suspense>
+  );
 }

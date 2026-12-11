@@ -70,6 +70,17 @@ export const ENTRY_GROUPS = [
     ],
   },
   {
+    id: 'rail-report',
+    route: '/data-entry/rail-report',
+    title: 'Rail Production & Despatch Entry',
+    description: 'Rail Production & Dispatch from BSP (page 18.5), by month or by item.',
+    icon: '🛤️',
+    tabs: [
+      { id: 'rail-report', label: 'By Month', description: 'All items of one month, plus the footer remarks.' },
+      { id: 'rail-report-item', label: 'By Item (Month Range)', description: 'One item across a from-to range of months.' },
+    ],
+  },
+  {
     id: 'rail-logistics',
     route: '/data-entry/rail-logistics',
     title: 'Rail Logistics Entry',
