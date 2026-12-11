@@ -78,7 +78,12 @@ function IronOreRakesEntryInner() {
     if (groupOf[r.mine_code]) totals[groupOf[r.mine_code]] += num(r.rakes);
   });
 
-  const setF = (key, v) => setFilter((prev) => ({ ...prev, [key]: v }));
+  // Choosing a group drops a mine that is not in it.
+  const setF = (key, v) => setFilter((prev) => ({
+    ...prev,
+    [key]: v,
+    ...(key === 'group' && v && groupOf[prev.mine_code] !== v ? { mine_code: '' } : {}),
+  }));
   const filtering = Object.values(filter).some((v) => (Array.isArray(v) ? v.length : v));
   const toggleWagon = (code) => setFilter((prev) => ({
     ...prev,
@@ -90,6 +95,20 @@ function IronOreRakesEntryInner() {
     && (!filter.wagon_codes.length || filter.wagon_codes.includes(r.wagon_code))
     && (!filter.dest || r.dest === filter.dest)
   ));
+  // Each dropdown offers only what the other filters leave: a group's own
+  // mines, and the wagon types / destinations present in the matching rows
+  // (a value already chosen stays listed so it can be cleared).
+  const rowsFor = (skip) => rows.filter((r) => (
+    (skip === 'group' || !filter.group || groupOf[r.mine_code] === filter.group)
+    && (skip === 'mine_code' || !filter.mine_code || r.mine_code === filter.mine_code)
+    && (skip === 'wagon_codes' || !filter.wagon_codes.length || filter.wagon_codes.includes(r.wagon_code))
+    && (skip === 'dest' || !filter.dest || r.dest === filter.dest)
+  ));
+  const present = (skip, key) => new Set(rowsFor(skip).map((r) => r[key]));
+  const mineOpts = mines.filter((m) => (!filter.group || m.group === filter.group)
+    && (present('mine_code', 'mine_code').has(m.code) || m.code === filter.mine_code));
+  const wagonOpts = wagons.filter((w) => present('wagon_codes', 'wagon_code').has(w.code) || filter.wagon_codes.includes(w.code));
+  const destOpts = dests.filter((d) => present('dest', 'dest').has(d.code) || d.code === filter.dest);
   const shownTotal = visible.reduce((a, { r }) => a + num(r.rakes), 0);
 
   const save = async () => {
@@ -156,14 +175,14 @@ function IronOreRakesEntryInner() {
             </select>
             <select className={wb.select} aria-label="Filter by mine" value={filter.mine_code} onChange={(e) => setF('mine_code', e.target.value)}>
               <option value="">All mines</option>
-              {mines.map((m) => <option key={m.code} value={m.code}>{m.code} ({m.group})</option>)}
+              {mineOpts.map((m) => <option key={m.code} value={m.code}>{m.code} ({m.group})</option>)}
             </select>
             <details style={{ position: 'relative' }}>
               <summary className={wb.select} style={{ cursor: 'pointer', listStyle: 'none' }} aria-label="Filter by wagon types">
                 {filter.wagon_codes.length ? `Wagon types (${filter.wagon_codes.length})` : 'All wagon types'} ▾
               </summary>
               <div style={{ position: 'absolute', zIndex: 5, background: 'var(--surface, #fff)', border: '1px solid #ccc', borderRadius: 4, padding: 8, minWidth: 220 }}>
-                {wagons.map((w) => (
+                {wagonOpts.map((w) => (
                   <label key={w.code} style={{ display: 'block', whiteSpace: 'nowrap' }}>
                     <input type="checkbox" checked={filter.wagon_codes.includes(w.code)} onChange={() => toggleWagon(w.code)} /> {w.name} ({w.code})
                   </label>
@@ -172,7 +191,7 @@ function IronOreRakesEntryInner() {
             </details>
             <select className={wb.select} aria-label="Filter by destination" value={filter.dest} onChange={(e) => setF('dest', e.target.value)}>
               <option value="">All destinations</option>
-              {dests.map((d) => <option key={d.code} value={d.code}>{d.name} ({d.code})</option>)}
+              {destOpts.map((d) => <option key={d.code} value={d.code}>{d.name} ({d.code})</option>)}
             </select>
             {filtering && (
               <>
