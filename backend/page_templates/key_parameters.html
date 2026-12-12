@@ -39,7 +39,16 @@
                 <td style="padding:2px 6px;border:1px solid {{ colors.border_black }};text-align:center;font-style:italic;color:{{ colors.text_secondary }};">{{ row.unit }}</td>
                 {% for p in page.plants %}
                 {% set cell_bg = (colors.kp_best_bg if row.best_plants and p in row.best_plants else (colors.kp_worst_bg if row.worst_plants and p in row.worst_plants else '')) %}
-                <td style="padding:2px 6px;border:1px solid {{ colors.border_black }};text-align:center;{% if cell_bg %}background:{{ cell_bg }};font-weight:700;{% endif %}">{{ row.plant_values[p] if row.plant_values[p] is not none else '—' }}</td>
+                <td style="padding:2px 6px;border:1px solid {{ colors.border_black }};text-align:center;{% if cell_bg %}background:{{ cell_bg }};font-weight:700;{% endif %}">
+                  {%- if row.unit_rank and p in row.unit_rank -%}
+                  {#- TMI: one figure per SMS unit, each ranked on its own -#}
+                  {%- for part in row.plant_values[p].split('/') -%}
+                  {%- set t = row.unit_rank[p][loop.index0] -%}
+                  {%- if not loop.first %}/{% endif -%}
+                  {%- if t -%}<span style="background:{{ colors.kp_best_bg if t == 'best' else colors.kp_worst_bg }};font-weight:700;">{{ part }}</span>{%- else -%}{{ part }}{%- endif -%}
+                  {%- endfor -%}
+                  {%- else -%}{{ row.plant_values[p] if row.plant_values[p] is not none else '—' }}{%- endif -%}
+                </td>
                 {% endfor %}
               </tr>
               {% endif %}

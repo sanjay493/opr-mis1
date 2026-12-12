@@ -405,8 +405,9 @@ def _demurrage_by_plant(ytd_months: list) -> dict:
 #                       renders no parameter cell of its own
 _EFFICIENCY_SECTION = "Efficiency Parameters"
 
-# Which way is better, per Efficiency Parameters row (user-confirmed
-# 2026-12-12). Keyed by row label; a row not listed is left unranked.
+# Which way is better, per row (user-confirmed 2026-12-12): the best and
+# worst plant get a green / red cell. Keyed by row label, or by row kind for
+# a continuation row (no label of its own); a row not listed is unranked.
 _BETTER = {
     "Imported Coking Coal in Blend": "low",
     "Imported Soft Coking Coal in Blend": "high",
@@ -425,7 +426,40 @@ _BETTER = {
     "Coke Ash": "low",
     "Sinter Fe": "high",
     "BF Slag Rate": "low",
+    "pcm_pct": "low",                # HM Sent to PCM/Sand Pit/Dry Pit, % row
+    "CS to HM Ratio": "high",
+    "TMI": "low",                    # ranked per SMS unit, see _rank_cells
+    "CHM Ratio": "low",
+    "Sp. Energy Consumption": "low",
+    "Sp. Power Consumption": "low",
+    "Sp. Water Consumption": "low",
+    "Sp CO2 Emission": "low",
+    "Finished in Total SS": "high",
+    "ss_fs_pct": "high",             # Special Steel in Finished Steel, % row
+    "vap_pct": "high",               # Spl. Saleable Steel, % row
+    "Labour Productivity": "high",
+    "Avg Rake Detention Time": "low",
+    "demurrage_per_tcs": "low",      # Demurrage, Rs/TCS row
 }
+
+
+def _rank_cells(values: dict, better: str) -> dict:
+    """{plant: ["best"|"worst"|None, ...]}, one tag per "/"-separated figure
+    in the plant's displayed cell (TMI shows one per SMS unit, so every unit
+    is ranked against every other plant's units). Ties all get the tag; {}
+    when fewer than 2 distinct figures (nothing to tell apart)."""
+    def num(x):
+        try:
+            return float(x.replace(",", ""))
+        except ValueError:
+            return None
+    split = {p: [num(x) for x in str(v).split("/")] for p, v in values.items() if v is not None}
+    distinct = {n for ns in split.values() for n in ns if n is not None}
+    if len(distinct) < 2:
+        return {}
+    best, worst = (max(distinct), min(distinct)) if better == "high" else (min(distinct), max(distinct))
+    return {p: ["best" if n == best else "worst" if n == worst else None for n in ns]
+            for p, ns in split.items()}
 
 _ROWS = [
     ("Production of Main Items", "", _SECTION, None, 0, {}),
@@ -557,23 +591,14 @@ def generate_key_parameters(report_month: str) -> dict:
     cs_hm = cs_hm_ratio_ytd(report_month)
     pcm_ytd = hm_to_pcm_ytd(report_month)
 
-    # Rows between the "Major Efficiency Parameters"
-    # section header and whatever ends it (the next section header, or the
-    # spacer before CAPEX) get their per-plant max/min value highlighted,
-    # per direct instruction. Toggled on entering that section, off again
-    # at the next section/spacer row.
-    in_bf_section = False
-
     rows = []
     for label, unit, kind, spec, dp, flags in _ROWS:
         if label == _DEMURRAGE_LABEL:
             label = _DEMURRAGE_LABEL.format(period=dem_period)
         if kind == _SECTION:
-            in_bf_section = (label == _EFFICIENCY_SECTION)
             rows.append({"type": "section", "label": label})
             continue
         if kind == _SPACER:
-            in_bf_section = False
             rows.append({"type": "spacer"})
             continue
 
@@ -715,24 +740,15 @@ def generate_key_parameters(report_month: str) -> dict:
             row["highlight"] = True
         if flags.get("note"):
             row["note"] = flags["note"]
-        # Best/worst cell highlighting within the Efficiency section, using
-        # each row's direction in _BETTER (a row missing there is not ranked).
-        # Compared on the displayed (rounded) value. Ties highlight every
-        # plant that shares them; a row with fewer than 2 distinct values
-        # (all blank, or all identical) gets no highlight at all.
-        better = _BETTER.get(label)
-        if in_bf_section and better:
-            numeric = {}
-            for plant, v in values.items():
-                try:
-                    numeric[plant] = float(v)
-                except (TypeError, ValueError):
-                    pass
-            distinct = set(numeric.values())
-            if len(distinct) > 1:
-                vbest, vworst = (max(distinct), min(distinct)) if better == "high" else (min(distinct), max(distinct))
-                row["best_plants"] = [p for p, v in numeric.items() if v == vbest]
-                row["worst_plants"] = [p for p, v in numeric.items() if v == vworst]
+        # Best/worst highlighting, compared on the displayed (rounded) value.
+        better = _BETTER.get(label if not flags.get("continuation") else kind)
+        if better:
+            tags = _rank_cells(values, better)
+            if kind == "sms_join":
+                row["unit_rank"] = tags
+            else:
+                row["best_plants"] = [p for p, t in tags.items() if t == ["best"]]
+                row["worst_plants"] = [p for p, t in tags.items() if t == ["worst"]]
         if flags.get("label_rowspan"):
             row["label_rowspan"] = flags["label_rowspan"]
         if flags.get("continuation"):

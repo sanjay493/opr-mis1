@@ -74,7 +74,16 @@ export default function KeyParametersTemplate({ data }) {
                   const isBest = row.best_plants && row.best_plants.includes(p);
                   const isWorst = row.worst_plants && row.worst_plants.includes(p);
                   const bg = isBest ? C.bestBg : (isWorst ? C.worstBg : undefined);
-                  const val = row.plant_values && row.plant_values[p] !== null && row.plant_values[p] !== undefined ? row.plant_values[p] : '—';
+                  let val = row.plant_values && row.plant_values[p] !== null && row.plant_values[p] !== undefined ? row.plant_values[p] : '—';
+                  const unitTags = row.unit_rank && row.unit_rank[p];
+                  if (unitTags) {
+                    // TMI: one figure per SMS unit, each ranked on its own
+                    val = String(val).split('/').map((part, j) => {
+                      const t = unitTags[j];
+                      const span = t ? <span style={{ background: t === 'best' ? C.bestBg : C.worstBg, fontWeight: 700 }}>{part}</span> : part;
+                      return <span key={j}>{j > 0 && '/'}{span}</span>;
+                    });
+                  }
                   return (
                     <td key={p} style={{ ...cellStyle, background: bg, fontWeight: bg ? 700 : undefined }}>
                       {val}
