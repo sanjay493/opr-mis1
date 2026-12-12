@@ -14,15 +14,11 @@ const C = {
   border: '#000000',
   sectionBg: '#f8fafc',
   highlightBg: '#eef2f6',
-  // Max/min cell highlight within the Major Blast Furnace Techno-economic
-  // Parameters section (see page_key_parameters.py's max_plants/min_plants)
-  // — neutral colors (not green/red) since "highest value" isn't
-  // consistently "better" across these rows (e.g. Coke Rate: lower is
-  // better, so its max is the worse figure) — matches
-  // highlight_actual_bg/highlight_target_band_bg in colors_config.json,
-  // used the same way on the PDF side.
-  maxBg: '#dbeafe',
-  minBg: '#fef9c3',
+  // Best/worst cell highlight in the Efficiency Parameters section (see
+  // page_key_parameters.py _BETTER) — copies of kp_best_bg/kp_worst_bg in
+  // colors_config.json.
+  bestBg: '#bbf7d0',
+  worstBg: '#fecaca',
 };
 
 export default function KeyParametersTemplate({ data }) {
@@ -75,9 +71,9 @@ export default function KeyParametersTemplate({ data }) {
                 )}
                 <td style={{ ...cellStyle, fontStyle: 'italic', color: C.textSecondary }}>{row.unit}</td>
                 {plants.map((p) => {
-                  const isMax = row.max_plants && row.max_plants.includes(p);
-                  const isMin = row.min_plants && row.min_plants.includes(p);
-                  const bg = isMax ? C.maxBg : (isMin ? C.minBg : undefined);
+                  const isBest = row.best_plants && row.best_plants.includes(p);
+                  const isWorst = row.worst_plants && row.worst_plants.includes(p);
+                  const bg = isBest ? C.bestBg : (isWorst ? C.worstBg : undefined);
                   const val = row.plant_values && row.plant_values[p] !== null && row.plant_values[p] !== undefined ? row.plant_values[p] : '—';
                   return (
                     <td key={p} style={{ ...cellStyle, background: bg, fontWeight: bg ? 700 : undefined }}>

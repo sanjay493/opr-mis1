@@ -405,6 +405,28 @@ def _demurrage_by_plant(ytd_months: list) -> dict:
 #                       renders no parameter cell of its own
 _EFFICIENCY_SECTION = "Efficiency Parameters"
 
+# Which way is better, per Efficiency Parameters row (user-confirmed
+# 2026-12-12). Keyed by row label; a row not listed is left unranked.
+_BETTER = {
+    "Imported Coking Coal in Blend": "low",
+    "Imported Soft Coking Coal in Blend": "high",
+    "BF Productivity": "high",
+    "BF Coke Rate": "low",
+    "Nut Coke Rate": "high",
+    "PCI/CDI Rate": "high",
+    "BF Fuel Rate": "low",
+    "Sinter in Burden": "high",
+    "Pellet in Burden": "high",
+    "Total Prepared Burden": "high",
+    "Lump in Burden": "low",
+    "HBT": "high",
+    "O2 Enrichment": "high",
+    "Not Dry Casts": "low",
+    "Coke Ash": "low",
+    "Sinter Fe": "high",
+    "BF Slag Rate": "low",
+}
+
 _ROWS = [
     ("Production of Main Items", "", _SECTION, None, 0, {}),
     ("Oven Pushings",       "Nos./day", "prod", ["Oven Pushing (nos/day)", "Oven Pushing(nos/d)"], 0, {}),
@@ -693,16 +715,13 @@ def generate_key_parameters(report_month: str) -> dict:
             row["highlight"] = True
         if flags.get("note"):
             row["note"] = flags["note"]
-        # Max/min cell highlighting within the BF techno section (per direct
-        # instruction) — parsed from the same displayed value (a plain
-        # float for every row here except CHM Ratio, already formatted to
-        # "0.920" but still float()-parseable). TMI is skipped: it's a
-        # slash-joined per-converter string (e.g. "12.3/45.6"), not one
-        # comparable figure per plant. Ties (equal values) highlight every
+        # Best/worst cell highlighting within the Efficiency section, using
+        # each row's direction in _BETTER (a row missing there is not ranked).
+        # Compared on the displayed (rounded) value. Ties highlight every
         # plant that shares them; a row with fewer than 2 distinct values
-        # (all blank, or all identical) gets no highlight at all — nothing
-        # to actually distinguish.
-        if in_bf_section and kind != "sms_join":
+        # (all blank, or all identical) gets no highlight at all.
+        better = _BETTER.get(label)
+        if in_bf_section and better:
             numeric = {}
             for plant, v in values.items():
                 try:
@@ -711,9 +730,9 @@ def generate_key_parameters(report_month: str) -> dict:
                     pass
             distinct = set(numeric.values())
             if len(distinct) > 1:
-                vmax, vmin = max(distinct), min(distinct)
-                row["max_plants"] = [p for p, v in numeric.items() if v == vmax]
-                row["min_plants"] = [p for p, v in numeric.items() if v == vmin]
+                vbest, vworst = (max(distinct), min(distinct)) if better == "high" else (min(distinct), max(distinct))
+                row["best_plants"] = [p for p, v in numeric.items() if v == vbest]
+                row["worst_plants"] = [p for p, v in numeric.items() if v == vworst]
         if flags.get("label_rowspan"):
             row["label_rowspan"] = flags["label_rowspan"]
         if flags.get("continuation"):

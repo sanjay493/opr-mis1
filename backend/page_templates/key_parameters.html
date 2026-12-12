@@ -38,7 +38,7 @@
                 {% endif %}
                 <td style="padding:2px 6px;border:1px solid {{ colors.border_black }};text-align:center;font-style:italic;color:{{ colors.text_secondary }};">{{ row.unit }}</td>
                 {% for p in page.plants %}
-                {% set cell_bg = (colors.highlight_actual_bg if row.max_plants and p in row.max_plants else (colors.highlight_target_band_bg if row.min_plants and p in row.min_plants else '')) %}
+                {% set cell_bg = (colors.kp_best_bg if row.best_plants and p in row.best_plants else (colors.kp_worst_bg if row.worst_plants and p in row.worst_plants else '')) %}
                 <td style="padding:2px 6px;border:1px solid {{ colors.border_black }};text-align:center;{% if cell_bg %}background:{{ cell_bg }};font-weight:700;{% endif %}">{{ row.plant_values[p] if row.plant_values[p] is not none else '—' }}</td>
                 {% endfor %}
               </tr>

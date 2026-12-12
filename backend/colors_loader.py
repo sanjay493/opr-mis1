@@ -141,6 +141,8 @@ _DEFAULTS: Dict[str, str] = {
     "khv_assessment_green":     "#16a34a",
     "khv_assessment_amber":     "#d97706",
     "khv_assessment_red":       "#dc2626",
+    "kp_best_bg":               "#bbf7d0",
+    "kp_worst_bg":              "#fecaca",
     "trend_plan_text":            "#0000FF",
     "trend_low_pct_text":         "#FF0000",
     "trend_period_bg":            "#E2EFDA",
