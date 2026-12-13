@@ -626,6 +626,52 @@ def get_iron_ore_mines_series(report_months: List[str]) -> Dict[str, Any]:
     return out
 
 
+def get_iron_ore_fy_summary(fy_starts: List[int]) -> Dict[int, Dict[str, Any]]:
+    """FY-wise Iron Ore totals ('000 T) for the last-ten-years page: {fy_start:
+    {fresh_prod, gua_dump_fines, dalli_pellet, sales_fresh, sales_subgrade,
+    rail, road}}. Fresh production = Lump + Fines production; Gua dump fines
+    and Dalli pellets = that mine's despatch of that material; sales = despatch
+    to the SALES end use, Fresh = FRESH-category materials, Sub-grade = the rest;
+    rail/road = despatch by transport mode. A value with no rows is None."""
+    out = {fy: {} for fy in fy_starts}
+    if not fy_starts:
+        return out
+    lo, hi = f"{min(fy_starts)}-04", f"{max(fy_starts) + 1}-03"
+    fy = ("CASE WHEN CAST(SUBSTR(t.report_month, 6, 2) AS UNSIGNED) >= 4 "
+          "THEN CAST(SUBSTR(t.report_month, 1, 4) AS UNSIGNED) "
+          "ELSE CAST(SUBSTR(t.report_month, 1, 4) AS UNSIGNED) - 1 END")
+    queries = [
+        ("fresh_prod", "mine_production_monthly", "t.qty_actual",
+         "AND t.material_code IN ('LUMP', 'FINES')", ""),
+        ("gua_dump_fines", "mine_despatch_actual_monthly", "t.qty_actual",
+         "AND t.mine_code = 'GUA' AND t.material_code = 'DUMP_FINES'", ""),
+        ("dalli_pellet", "mine_despatch_actual_monthly", "t.qty_actual",
+         "AND t.mine_code = 'DALLI' AND t.material_code = 'PELLETS'", ""),
+        ("sales_fresh", "mine_despatch_actual_monthly", "t.qty_actual",
+         "AND t.end_use_code = 'SALES' AND m.material_category = 'FRESH'", ""),
+        ("sales_subgrade", "mine_despatch_actual_monthly", "t.qty_actual",
+         "AND t.end_use_code = 'SALES' AND m.material_category <> 'FRESH'", ""),
+        ("rail", "mine_despatch_actual_monthly", "t.qty_actual", "AND t.transport_mode = 'RAIL'", ""),
+        ("road", "mine_despatch_actual_monthly", "t.qty_actual", "AND t.transport_mode = 'ROAD'", ""),
+    ]
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        for key, table, qty, cond, _ in queries:
+            cur.execute(f"""
+                SELECT {fy} AS fy, SUM({qty})
+                FROM {table} t JOIN mine_material m ON m.material_code = t.material_code
+                WHERE t.report_month BETWEEN %s AND %s {cond}
+                GROUP BY fy
+            """, (lo, hi))
+            for fy_start, total in cur.fetchall():
+                if fy_start in out:
+                    out[fy_start][key] = total
+    finally:
+        conn.close()
+    return out
+
+
 # ── Named queries ─────────────────────────────────────────────────────────────
 
 def sail_mines_any_row(report_month):

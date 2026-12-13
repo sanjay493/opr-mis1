@@ -1830,7 +1830,7 @@ def _generate_pdf_sync(front_pages: list, main_pages: list, template, render_kwa
     # is re-stamped from scratch (Chromium's own pageNumber/totalPages
     # counters are per-call).
     _LANDSCAPE_TYPES = ("bf_large_annexure", "cost_trend", "special_steel_physical", "epi", "rail_report",
-                        "market_prices", "macro_indicators", "sail8_trend_annexure")
+                        "market_prices", "macro_indicators", "sail8_trend_annexure", "sail_mines_10yr")
 
     def _is_landscape_page(p: dict) -> bool:
         """True for a fixed landscape page type, OR a page that opted into

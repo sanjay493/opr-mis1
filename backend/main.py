@@ -101,6 +101,7 @@ from page_major_unit_records import (
     MAJOR_UNIT_SEPARATOR_PAGE_ID, MAJOR_UNIT_PAGES, MAJOR_UNIT_ACTIVE_PAGES,
     generate_major_unit_page, generate_major_unit_separator,
 )
+from page_sail_mines_10yr import SAIL_MINES_10YR_PAGE_ID, generate_sail_mines_10yr
 from page_sail8_trend_annexure import (
     SAIL8_TREND_SEPARATOR_PAGE_ID, SAIL8_TREND_PAGE_ID,
     generate_sail8_trend_separator, generate_sail8_trend_annexure,
@@ -441,7 +442,9 @@ _INDEX_SECTIONS = [
     # Finished Steel / Finished Steel components, FY2007-08 onward).
     # Appended right after Annexure-3, now the true end of the report.
     # See page_sail8_trend_annexure.py.
-    ("Annexure-4 : SAIL (8 Plants) Production Trend", 2),
+    # Plus 1 page: Iron Ore Performance of SAIL Mines, last ten years
+    # (page_sail_mines_10yr.py), appended after the Annexure-4 content page.
+    ("Annexure-4 : SAIL (8 Plants) & I/Ore Mines Performance Trend", 3),
 ]
 
 
@@ -818,7 +821,7 @@ _INDEX_SECTION_ANCHORS = [
     MINING_SEPARATOR_PAGE_ID,              # Annexure-1 : SAIL Mining at a Glance
     READY_RECKONER_ISP_SEPARATOR_PAGE_ID,  # Annexure-2 : 5 ISPs & 3 SSPs Ready Reckoner
     MAJOR_UNIT_SEPARATOR_PAGE_ID,          # Annexure-3 : 5 ISPs Major Units Records
-    SAIL8_TREND_SEPARATOR_PAGE_ID,         # Annexure-4 : SAIL (8 Plants) Production Trend
+    SAIL8_TREND_SEPARATOR_PAGE_ID,         # Annexure-4 : SAIL (8 Plants) & I/Ore Mines Performance Trend
 ]
 assert len(_INDEX_SECTION_ANCHORS) == len(_INDEX_SECTIONS), \
     "_INDEX_SECTION_ANCHORS must have one entry per _INDEX_SECTIONS row, same order"
@@ -1180,7 +1183,7 @@ def _get_data(month: str, page_number: Optional[float]):
                                 MINING_SEPARATOR_PAGE_ID, MINING_PAGE_ID,
                                 READY_RECKONER_ISP_SEPARATOR_PAGE_ID, READY_RECKONER_SSP_SEPARATOR_PAGE_ID,
                                 MAJOR_UNIT_SEPARATOR_PAGE_ID,
-                                SAIL8_TREND_SEPARATOR_PAGE_ID, SAIL8_TREND_PAGE_ID) \
+                                SAIL8_TREND_SEPARATOR_PAGE_ID, SAIL8_TREND_PAGE_ID, SAIL_MINES_10YR_PAGE_ID) \
                     or page_number in STEEL_SECTOR_PAGES or page_number in RAKE_DETENTION_DETAIL_PAGES                     or page_number in RAIL_LOGISTICS_PAGES \
                     or page_number in READY_RECKONER_ISP_PAGES or page_number in READY_RECKONER_SSP_PAGES \
                     or page_number in MAJOR_UNIT_ACTIVE_PAGES:
@@ -1326,7 +1329,7 @@ def _get_data(month: str, page_number: Optional[float]):
                                                       MINING_SEPARATOR_PAGE_ID, MINING_PAGE_ID,
                                                       READY_RECKONER_ISP_SEPARATOR_PAGE_ID, READY_RECKONER_SSP_SEPARATOR_PAGE_ID,
                                                       MAJOR_UNIT_SEPARATOR_PAGE_ID,
-                                                      SAIL8_TREND_SEPARATOR_PAGE_ID, SAIL8_TREND_PAGE_ID)
+                                                      SAIL8_TREND_SEPARATOR_PAGE_ID, SAIL8_TREND_PAGE_ID, SAIL_MINES_10YR_PAGE_ID)
                             and p.get("page") not in STEEL_SECTOR_PAGES
                             and p.get("page") not in RAKE_DETENTION_DETAIL_PAGES
                             and p.get("page") not in RAIL_LOGISTICS_PAGES
@@ -1440,6 +1443,7 @@ def _get_data(month: str, page_number: Optional[float]):
             # right after Annexure-3, now the true end of the report.
             pages_config.append({"page": SAIL8_TREND_SEPARATOR_PAGE_ID})
             pages_config.append({"page": SAIL8_TREND_PAGE_ID})
+            pages_config.append({"page": SAIL_MINES_10YR_PAGE_ID})
         for page in pages_config:
             pg = page.get("page")
             if pg in _SPECIAL_PLANTS:
@@ -1540,6 +1544,9 @@ def _get_data(month: str, page_number: Optional[float]):
                 page.update(generate_sail8_trend_separator())
             if pg == SAIL8_TREND_PAGE_ID:
                 page.update(_pc(month, pg, generate_sail8_trend_annexure, month))
+                page["orientation"] = "landscape"
+            if pg == SAIL_MINES_10YR_PAGE_ID:
+                page.update(_pc(month, pg, generate_sail_mines_10yr, month))
                 page["orientation"] = "landscape"
             if pg == MARKET_PRICES_PAGE_ID:
                 page.update(_pc(month, pg, generate_market_prices, month))
@@ -1857,6 +1864,8 @@ def _enrich_pdf_pages_impl(request: PDFRequest) -> tuple[list, dict]:
         _pages_list.append({"page": SAIL8_TREND_SEPARATOR_PAGE_ID})
     if _is_full_export and not any(p.get("page") == SAIL8_TREND_PAGE_ID for p in _pages_list):
         _pages_list.append({"page": SAIL8_TREND_PAGE_ID})
+    if _is_full_export and not any(p.get("page") == SAIL_MINES_10YR_PAGE_ID for p in _pages_list):
+        _pages_list.append({"page": SAIL_MINES_10YR_PAGE_ID})
     # Corner badge (group + side) is a pure function of _pages_list's own
     # (already-final) physical order — recomputed fresh rather than trusted
     # from the submitted payload, since PageData doesn't declare this field
@@ -1991,6 +2000,9 @@ def _enrich_pdf_pages_impl(request: PDFRequest) -> tuple[list, dict]:
             p.update(generate_sail8_trend_separator())
         if pg == SAIL8_TREND_PAGE_ID:
             p.update(_pc(request.month, pg, generate_sail8_trend_annexure, request.month))
+            p["orientation"] = "landscape"
+        if pg == SAIL_MINES_10YR_PAGE_ID:
+            p.update(_pc(request.month, pg, generate_sail_mines_10yr, request.month))
             p["orientation"] = "landscape"
         if pg == MARKET_PRICES_PAGE_ID:
             p.update(_pc(request.month, pg, generate_market_prices, request.month))

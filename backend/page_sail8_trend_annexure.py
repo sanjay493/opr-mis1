@@ -110,9 +110,9 @@ def generate_sail8_trend_separator() -> dict:
     same shape as page_major_unit_records.generate_major_unit_separator."""
     return {
         "type": "sail8_trend_separator",
-        "title": "Annexure-4 : SAIL (8 Plants) Production Trend",
+        "title": "Annexure-4 : SAIL (8 Plants) & I/Ore Mines Performance Trend",
         "annexure_label": "Annexure-4",
-        "group_label": "SAIL (8 Plants) Production Trend (FY 2007-08 onwards)",
+        "group_label": "SAIL (8 Plants) & I/Ore Mines Performance Trend",
     }
 
 

@@ -43,7 +43,7 @@
   "page_templates/key_highlights.html": "1b6c33c6e34ee58b35a9388f07f9e3aed6d740064459ee4cbb562bdc4d79dc95",
   "page_templates/key_parameters.html": "ff677f1cf913fbab4b143071612d69b2c80f2d34be4c63ff72deaa379a9c6afe",
   "page_templates/macro_indicators.html": "998a7b1793ec49028c28c95eb36525747bae6534b982132ca66b9302ce8f31ca",
-  "page_templates/main.html": "8e902b756b7497940a11fea57bd8d3753385f8eeae61ca8fe01a2adca922a465",
+  "page_templates/main.html": "60326902d43cef0c2ffd48a2a4ce036c44cdf3c7e76d8cb5c4593ad370df2d02",
   "page_templates/major_unit_records_plant.html": "226e328f282f0f39bd2a1acc127fd4fbaddc8427bd5c9567bf7d363a6d3f7627",
   "page_templates/major_unit_records_separator.html": "4db377b8e3eee801a001f36680654547b457fde357afc197b5b2b26110ea429b",
   "page_templates/market_prices.html": "c04c059254fbb0667ed701c0b940dd292d4585192bc878711faf204046646539",
@@ -68,6 +68,7 @@
   "page_templates/sail8_trend_annexure.html": "a3150439b978b16e458db31bb93e1789a2a4ee132a573ac48edb37dbfa4bf6c4",
   "page_templates/sail8_trend_separator.html": "8f260ca6d25afd1fe3626484705a298ea859dfe0b5bd2da297e5d499f35fd403",
   "page_templates/sail_mines.html": "5ee0db758a3b5b9b5762188694b9a9b69493ce965a4f03acd9f91af211732289",
+  "page_templates/sail_mines_10yr.html": "564484c342f52bfdfb9224ab7f110cb8c93dde72355f51101e4d6d974c8d2abf",
   "page_templates/segment_wise.html": "f7d6517f9ee1995484e8c07e0d2870a4b01fae2155923d4568cbf6a9538298d9",
   "page_templates/special_steel.html": "9987ffb4fb8db3d13ebbc50327deb6954bf6256836e5643feabc180bf25144b8",
   "page_templates/special_steel_donut.html": "9df170da3418e5c5655679f40f4e88b66a84e80d43f9578f658f26749a4e7d4d",
@@ -78,7 +79,7 @@
   "page_templates/summary.html": "a8923670bc21cb6c01d9e2759bb1efcc6c73c62010763addcefa898e12c30115",
   "page_templates/techno_params.html": "7100f065a9e8e8788d83ffa0397a05d018efdd0e5fc9e124f20a51b796132320",
   "page_templates/trend_section.html": "d2bc90a92888823a7eeb43dc36b6549928fca0a0d49eaeb5a041b28798450bad",
-  "pdf.py": "38d80e05464558a08d31715a29095e9fe8c57474db0a008443669f98e51c18e0"
+  "pdf.py": "2ae1f6ab1c8d96fd2f3c3ddba0659c6242d7ea4156290d2934acb1c54576642e"
  },
  "reference_render": {
   "month": "2026-08",
@@ -122,6 +123,7 @@
    "1074": 1,
    "1075": 1,
    "1076": 1,
+   "1077": 1,
    "13": 1,
    "14": 1,
    "15": 1,
@@ -181,6 +183,6 @@
    "6.1": 7,
    "7": 12
   },
-  "total_pages": 115
+  "total_pages": 116
  }
 }

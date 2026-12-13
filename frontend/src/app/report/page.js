@@ -124,8 +124,9 @@ const PAGE_LABELS = {
   // Crude Steel / Pig Iron / Saleable Steel, plus Semi Finished / Finished
   // Steel components), FY2007-08 onward — right after Annexure-3, now
   // the true end of the report. See backend/page_sail8_trend_annexure.py.
-  1073: 'Annexure-4 : SAIL (8 Plants) Production Trend',
+  1073: 'Annexure-4 : SAIL (8 Plants) & I/Ore Mines Performance Trend',
   1074: 'SAIL (8 Plants) Production Trend – Hot Metal/Crude Steel/Pig Iron/Saleable Steel',
+  1077: 'Iron Ore Performance of SAIL Mines – Last 10 Years',
 };
 
 // Page list/count is fixed regardless of report month, so the page selector

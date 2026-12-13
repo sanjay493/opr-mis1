@@ -1,0 +1,45 @@
+<style>
+    .sm10-title {
+        text-align: center; font-weight: 700; font-size: 15pt;
+        color: {{ colors.text_accent_navy|default('#1e3a8a') }};
+        text-decoration: underline; margin-bottom: 2px;
+    }
+    .sm10-unit {
+        text-align: right; font-size: 9.5pt; margin: 14px 0 4px 0;
+        color: {{ colors.text_secondary|default('#5f6368') }};
+    }
+    .sm10-table { font-size: 10.5pt; border-collapse: collapse; width: 100%; line-height: 1.3; }
+    .sm10-table th, .sm10-table td {
+        border: 0.5pt solid {{ colors.border_dark|default('#5f6368') }};
+        padding: 6px 6px;
+    }
+    .sm10-table th { font-weight: 700; text-align: center; }
+    .sm10-table td.sm10-group { text-align: left; font-weight: 600; }
+    .sm10-table td.sm10-sub { text-align: left; }
+    .sm10-table td.sm10-value { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .sm10-table tr.sm10-total td { font-weight: 700; }
+</style>
+
+<div class="sm10-title">{{ page.title }}</div>
+<div class="sm10-unit">Unit in {{ page.unit }}</div>
+<table class="sm10-table">
+    <thead>
+        <tr>
+            <th colspan="2">Iron ore performance</th>
+            {% for y in page.years %}<th>{{ y }}</th>{% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+    {% for row in page.rows %}
+        <tr class="{{ 'sm10-total' if row.total else '' }}">
+            {% if row.group and not row.sub %}
+            <td class="sm10-group" colspan="2">{{ row.group }}</td>
+            {% else %}
+                {% if row.group %}<td class="sm10-group" rowspan="{{ 3 if row.group == 'Sales dispatched' or row.group == 'Iron Ore Dispatch' else 1 }}">{{ row.group }}</td>{% endif %}
+                <td class="sm10-sub">{{ row.sub }}</td>
+            {% endif %}
+            {% for v in row['values'] %}<td class="sm10-value">{{ v }}</td>{% endfor %}
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
