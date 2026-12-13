@@ -38,6 +38,7 @@ import MajorUnitRecordsTemplate from './MajorUnitRecordsTemplate';
 import MajorUnitRecordsSeparatorTemplate from './MajorUnitRecordsSeparatorTemplate';
 import Sail8TrendAnnexureTemplate from './Sail8TrendAnnexureTemplate';
 import Sail8TrendSeparatorTemplate from './Sail8TrendSeparatorTemplate';
+import SailMines10yrTemplate from './SailMines10yrTemplate';
 import SteelSalesPerformanceTemplate from './SteelSalesPerformanceTemplate';
 import MinesPerformanceTemplate from './MinesPerformanceTemplate';
 import SpecialSteelDonutTemplate from './SpecialSteelDonutTemplate';
@@ -56,7 +57,7 @@ const SELF_TITLED_TYPES = new Set([
   'power_data', 'epi', 'steel_sector_performance', 'sail_mines', 'special_steel_physical',
   'best_ever_highlights', 'best_calendar_month', 'cost_trend', 'ready_reckoner',
   'ready_reckoner_separator', 'major_unit_records', 'major_unit_records_separator',
-  'sail8_trend_annexure', 'sail8_trend_separator',
+  'sail8_trend_annexure', 'sail8_trend_separator', 'sail_mines_10yr',
   'steel_sales_performance', 'mines_performance', 'special_steel_donut', 'special_steel_trend',
   'rake_detention_detail', 'rake_detention_summary', 'rake_detention_trend',
   'rail_logistics_loading', 'rail_logistics_mines', 'rail_logistics_summary', 'rail_logistics_history', 'rail_logistics_wagon',
@@ -226,6 +227,8 @@ export default function PageRenderer({ pageData, onCellChange, selectedMonth, to
         return <MajorUnitRecordsSeparatorTemplate data={pageData} />;
       case 'sail8_trend_annexure':
         return <Sail8TrendAnnexureTemplate data={pageData} />;
+      case 'sail_mines_10yr':
+        return <SailMines10yrTemplate data={pageData} />;
       case 'sail8_trend_separator':
         return <Sail8TrendSeparatorTemplate data={pageData} />;
       case 'steel_sales_performance':

@@ -1546,7 +1546,7 @@ def _get_data(month: str, page_number: Optional[float]):
                 page.update(_pc(month, pg, generate_sail8_trend_annexure, month))
                 page["orientation"] = "landscape"
             if pg == SAIL_MINES_10YR_PAGE_ID:
-                page.update(_pc(month, pg, generate_sail_mines_10yr, month))
+                page.update(_pc(month, pg, generate_sail_mines_10yr))
                 page["orientation"] = "landscape"
             if pg == MARKET_PRICES_PAGE_ID:
                 page.update(_pc(month, pg, generate_market_prices, month))
@@ -2002,7 +2002,7 @@ def _enrich_pdf_pages_impl(request: PDFRequest) -> tuple[list, dict]:
             p.update(_pc(request.month, pg, generate_sail8_trend_annexure, request.month))
             p["orientation"] = "landscape"
         if pg == SAIL_MINES_10YR_PAGE_ID:
-            p.update(_pc(request.month, pg, generate_sail_mines_10yr, request.month))
+            p.update(_pc(request.month, pg, generate_sail_mines_10yr))
             p["orientation"] = "landscape"
         if pg == MARKET_PRICES_PAGE_ID:
             p.update(_pc(request.month, pg, generate_market_prices, request.month))
