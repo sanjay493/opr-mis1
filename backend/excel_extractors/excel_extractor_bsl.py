@@ -1498,7 +1498,7 @@ def _assert_month_match(detected: Optional[str], user_month: str, source: str) -
 # ---------------------------------------------------------------------------
 # Sheet: Sheet1
 #   Row 1:    Title "SPECIAL STEEL REPORT FOR <MONTH> <YEAR>"
-#   Row 2:    Date in cell I2 (col 9) — last day of report month
+#   Row 2:    Date in cell I2 (col 9) — date the report was made (may be next month)
 #   Rows 4-6: Two-row column headers
 #   Rows 7+:  Data (product group in col A, grade in col B)
 #
@@ -1547,7 +1547,12 @@ def _is_corp_ss_file(wb) -> bool:
 
 
 def _corp_ss_month(ws) -> Optional[str]:
-    """Extract 'YYYY-MM' from cell I2 (row 2, col 9)."""
+    """Extract 'YYYY-MM' from the A1 title ("... REPORT FOR NOVEMBER 2026"),
+    falling back to cell I2. I2 is the date the report was made, often early
+    next month (Nov'26 file: 03-12-2026), so the title comes first."""
+    m = _MONTH_NAME_RE.search(str(ws.cell(1, 1).value or "").upper())
+    if m and _MONTH_FROM_NAME.get(m.group(1)):
+        return f"{m.group(2)}-{_MONTH_FROM_NAME[m.group(1)]}"
     raw = ws.cell(2, 9).value
     if raw is None:
         return None
