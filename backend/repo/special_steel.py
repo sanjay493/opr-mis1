@@ -117,6 +117,29 @@ def save_special_steel_entry(month: str, plant: str, product: str, quality_grade
     activity_context.record(f"special_steel_orders/{plant}/{product}/{quality_grade}/{month}", old, new)
 
 
+def delete_special_steel_row(month: str, plant: str, product: str, quality_grade: str,
+                             section: str = "") -> int:
+    """Delete one special_steel_orders row (all its figures). Returns rows deleted."""
+    section = section or ""
+    conn = connect()
+    try:
+        old = _row_dict(conn, f"{_ORDER_V1} WHERE report_month=%s AND plant_code=%s AND product=%s "
+                              "AND quality_grade=%s AND section=%s",
+                        (month, plant, product, quality_grade, section))
+        cur = conn.cursor()
+        _ver.bump(cur)
+        cur.execute("DELETE FROM special_steel_order WHERE report_month=%s AND plant_code=%s "
+                    "AND product=%s AND quality_grade=%s AND section=%s",
+                    (month, plant, product, quality_grade, section))
+        deleted = cur.rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    if old:
+        activity_context.record(f"special_steel_orders/{plant}/{product}/{quality_grade}/{month}", old, None)
+    return deleted
+
+
 def get_ss_phys_perf():
     """-> (meta, perf):
       meta[(plant, series)] = {capacity_kt, best_actual_kt, best_year, remark, sort_order}
