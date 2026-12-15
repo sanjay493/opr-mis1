@@ -1,12 +1,12 @@
 {# Annexure-1 SAIL Mining at a Glance: Details of SAIL Mining Leases (page_mining_leases.py, mining_leases.py) #}
 <style>
-    .ml-table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 6.6pt; line-height: 1.1; }
+    .ml-table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 6.9pt; line-height: 1.1; }
     .ml-table th, .ml-table td { border: 1px solid {{ colors.border_light }}; padding: 0.8pt 2pt; text-align: center; vertical-align: middle; font-variant-numeric: tabular-nums; }
     .ml-table th { font-weight: 700; background: {{ colors.mining_head_bg }}; color: {{ colors.mining_head_text }}; border-color: {{ colors.border_dark }}; }
     .ml-table td.ml-l { text-align: left; }
     .ml-table td.ml-b { font-weight: 700; }
     .ml-table td.ml-vert, .ml-table th.ml-vert { padding: 0; }
-    .ml-vtext { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; margin: 0 auto; font-size: 8pt; letter-spacing: 0.3pt; }
+    .ml-vtext { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; margin: 0 auto; font-size: 9pt; letter-spacing: 0.3pt; }
     {# A dark box round each category block: top / bottom on the cells that start / end on it, left and right on the table edge. #}
     .ml-table td.ml-gt { border-top-color: {{ colors.border_dark }}; }
     .ml-table td.ml-gb { border-bottom-color: {{ colors.border_dark }}; }
@@ -26,7 +26,7 @@
 {% macro cell(c, cls) -%}
     {%- if c.span -%}<td class="{{ cls }}{% if c.gt %} ml-gt{% endif %}{% if c.gb %} ml-gb{% endif %}"{% if c.span > 1 %} rowspan="{{ c.span }}"{% endif %}>{{ caller() }}</td>{%- endif -%}
 {%- endmacro %}
-<table class="ml-table">
+<table class="ml-table" data-vgrow="1" data-vgrow-mm="281" data-vgrow-wmm="190">
     <colgroup><col style="width:3.6%"/><col style="width:3.2%"/><col style="width:14.5%"/><col style="width:8%"/><col style="width:15.5%"/><col style="width:8.5%"/><col style="width:9.5%"/><col style="width:9.5%"/><col style="width:27.7%"/></colgroup>
     <thead><tr><th>S.No.</th><th class="ml-vert"><div class="ml-vtext">Category</div></th><th>Name of Mines</th><th>State</th><th>Name of Lease</th><th>Mineral</th><th>Area in Ha</th><th>Reserves &amp; Resource as on 01.04.2026 (MT)</th><th>Current Status (Operational / Non-Operational)</th></tr></thead>
     <tbody>
