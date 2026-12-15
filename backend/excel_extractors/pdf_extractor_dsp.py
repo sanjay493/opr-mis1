@@ -823,6 +823,11 @@ _PRODUCT_NAME_MAP = {
 }
 
 
+# Product blocks of the Special Steel page, for recognising a block's
+# closing "Total <product>" row (with _PRODUCT_NAME_MAP's values).
+_KNOWN_PRODUCTS = ("CC BILLET", "CC Bloom", "CC Round", "Structurals", "TMT", "ASP", "W & A")
+
+
 def _normalize_product_name(raw: str) -> str:
     return _PRODUCT_NAME_MAP.get(raw, raw)
 
@@ -859,14 +864,38 @@ def _parse_special_steel_table(tbl, page_no, want_mon, yy):
 
     c_ord, c_pro, c_des = _col("ORDER", start), _col("PRODN", start + 1), _col("DESP", start + 2)
 
-    # Section is always the column immediately before the first period column —
-    # but older reports (~2016-2017) insert extra "APP"/"Pro-rata" columns
-    # between Quality/Grade and Section, shifting it right of a hardcoded
-    # index 2. Deriving it from `start` keeps both layouts working.
-    sec_ci = max(2, start - 1)
+    # Section is the column immediately before the FIRST period column (or
+    # the one headed "Section", when the header prints it) — older reports
+    # (~2016-2017) insert extra "APP"/"Pro-rata" columns between
+    # Quality/Grade and Section, shifting it right of a hardcoded index 2.
+    # Never derive it from `start` (the wanted month's block): a report that
+    # also prints earlier months (e.g. mis0526.pdf: Apr'26 then May'26) has
+    # the previous month's DESP column there, and its figures were stored
+    # as sections (5971, 18451, 0, ...).
+    first_period = min(ci for mon, ci in periods if mon)
+    sec_ci = next((ci for row in tbl[:period_row + 2] for ci, c in enumerate(row)
+                   if ci < first_period and "SECTION" in (c or "").upper()),
+                  max(2, first_period - 1))
 
     rows = []
     cur_product = cur_grade = ""
+    # Product blocks whose product cell came out blank (mis1124.pdf: the
+    # Structurals and TMT rows all inherited "CC Bloom") take their product
+    # from the block's closing "Total <product>" row. seg_start: first row
+    # of the current product block; seg_header: its product cell was read.
+    seg_start, seg_header = 0, False
+    known = {p.upper(): p for p in (*_PRODUCT_NAME_MAP.values(), *_KNOWN_PRODUCTS)}
+    # Rows after a grade subtotal whose grade cell came out blank
+    # (mis0520.pdf: the "SAILTOWER Gr.6 (SiK)" rows printed their grade
+    # once, in a merged cell pdfplumber returns blank) take the grade of the
+    # next "Total <grade>" row, not the grade before the subtotal.
+    grade_open, pending = True, []
+    inherited = set()     # id() of rows whose grade cell was blank
+
+    def _product_total(label):
+        rest = _normalize_product_name(re.sub(r"(?i)^total\s*", "", label).strip(" :"))
+        return known.get(rest.upper()) or known.get(_normalize_product_name(rest).upper())
+
     for row in tbl[period_row + 2:]:
         cells = ["" if c is None else str(c).strip() for c in row]
         if len(cells) <= max(c_ord, c_pro, c_des):
@@ -891,15 +920,41 @@ def _parse_special_steel_table(tbl, page_no, want_mon, yy):
         # are blank continuation cells), so treat an all-blank identifier
         # row as a subtotal to avoid double-counting it as a real entry.
         is_total = col0_is_total or col1_is_total or (not col0 and not col1 and not col2)
+        tlabel, closes = "", None
+
+        # A total row closes a grade (fills pending blank grades) or a whole
+        # product block (fills its product when the product cell was blank).
+        if is_total:
+            tlabel = col0 if col0_is_total else (col1 if col1_is_total else "")
+            closes = _product_total(tlabel) if tlabel else None
+            if closes:
+                if not seg_header:
+                    for r in rows[seg_start:]:
+                        if r["status"] != "total":
+                            r["product"] = closes
+                    cur_product = closes
+                pending = []
+                seg_header, grade_open = False, True
+            elif tlabel:
+                g = re.sub(r"(?i)^total\s*", "", tlabel).strip()
+                for r in pending:
+                    r["quality_grade"] = g
+                pending, grade_open = [], False
+            else:
+                grade_open = False
+
         # col0 may introduce a new product group even on a total row (the
         # "TMT" in the example above) — only col1-as-grade is suppressed.
         if col0 and not col0_is_total:
             cur_product = _normalize_product_name(col0)
+            seg_header = True
         if not is_total and col1:
-            cur_grade = col1
+            cur_grade, grade_open = col1, True
 
         order, prodn, desp = (_num(cells[ci]) for ci in (c_ord, c_pro, c_des))
         if order is None and prodn is None and desp is None:
+            if closes:
+                seg_start = len(rows)
             continue
 
         rows.append({
@@ -914,6 +969,25 @@ def _parse_special_steel_table(tbl, page_no, want_mon, yy):
             "cell":            f"PDF p{page_no} · {want_mon}'{yy} cols",
             "status":          "total" if is_total else "ok",
         })
+        if closes:
+            seg_start = len(rows)
+        elif not is_total and not col1 and not grade_open:
+            pending.append(rows[-1])
+        if not is_total and not col1:
+            inherited.add(id(rows[-1]))
+
+    # A grade cell the PDF never printed, on a row whose inherited
+    # (product, grade, section) repeats an earlier row (mis1124.pdf: an
+    # unlabelled TMT line right after Fe500D 20/25 MM), would overwrite that
+    # row when saved: keep it apart, visibly.
+    seen = set()
+    for r in rows:
+        if r["status"] == "total":
+            continue
+        key = (r["product"], r["quality_grade"], r["section"])
+        if key in seen and id(r) in inherited:
+            r["quality_grade"] = f"{r['quality_grade']} (grade not printed)"
+        seen.add((r["product"], r["quality_grade"], r["section"]))
     return rows
 
 
