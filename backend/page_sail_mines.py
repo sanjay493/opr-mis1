@@ -87,11 +87,10 @@ _C_SALES = "#eda100"       # yellow
 _C_SALES_DARK = "#a66900"  # darker shade of _C_SALES, for the waterfall's own YTD-total bar
 _C_BALANCE = "#cbd5e1"     # neutral gray, for the waterfall's remaining-gap-to-target bar
 
-# The 3-year trend bars (_mines_charts_html) still have no DB source and are
-# hand-maintained in hardcoded_config.json's "sail_mines" section — a
-# stopgap per direct instruction (2026-08-27) until a real multi-year
-# series exists. Read via hardcoded_loader inside the functions below so
-# edits need no restart. The iron-ore group Sales of Iron Ore table used to
+# The 3-year trend bars (_mines_charts_html) cover the 3 complete FYs before
+# the report's FY: FY 25-26 onward from the DB (_db_fy_trend_mt), earlier FYs
+# from hardcoded_config.json's "sail_mines" section (2026-12-15). Read via
+# hardcoded_loader inside the functions below so edits need no restart. The iron-ore group Sales of Iron Ore table used to
 # be hardcoded here too (same section, "iron_ore_group_kt") but was
 # restored to the live mine-level rollup on 2026-10-17 — see
 # generate_sail_mines().
@@ -434,6 +433,48 @@ def _despatch_mix_values(report_months: list) -> list:
     return [round((mix.get(code) or 0.0) / 1000, 3) for code in _DESPATCH_MIX_END_USE_CODES]
 
 
+_TREND_DB_FROM_FY = 2025  # FY 25-26 onward from the DB; earlier FYs from hardcoded_config.json
+
+
+def _db_fy_trend_mt(fy_start: int) -> dict:
+    """One full FY's totals in million T from the DB, same sources as this
+    page's tables: Iron Ore = group rollup production, Clean Coal = washery
+    Clean Coal, Flux = flux_prod (all sources), Sales Booking = booked qty."""
+    months = month_utils.get_fy_months(f"{fy_start}-04")
+    sm = rmn.get_sail_mines_monthly(months)
+    io = rmn.get_iron_ore_group_rollup_monthly(months)
+    sales = rmn.get_iron_ore_sales_group_rollup_monthly(months)
+
+    def total(rows):
+        return round(sum((v.get("actual") or 0.0) for v in rows) / 1000, 3)
+
+    return {
+        "iron_ore_prod_mt": total(v for m in months for v in io[m]["iron_ore_prod"].values()),
+        "clean_coal_prod_mt": total(sm[m].get("washery", {}).get("Clean Coal", {}) for m in months),
+        "flux_prod_mt": total(v for m in months for v in sm[m].get("flux_prod", {}).values()),
+        "sales_booking_mt": total(v for m in months for v in sales[m]["iron_ore_sales"].values()),
+    }
+
+
+def _trend_series(report_month: str):
+    """The 3 complete FYs before the report's FY -> (labels, {key: [mt, ...]})."""
+    cfg = hardcoded_loader.section("sail_mines")
+    cur = int(month_utils.get_fy_for_month(report_month)[:4])
+    keys = ("iron_ore_prod_mt", "clean_coal_prod_mt", "flux_prod_mt", "sales_booking_mt")
+    labels, series = [], {k: [] for k in keys}
+    for fy in range(cur - 3, cur):
+        label = f"FY {fy % 100:02d}-{(fy + 1) % 100:02d}"
+        if fy >= _TREND_DB_FROM_FY:
+            vals = _db_fy_trend_mt(fy)
+        else:
+            i = cfg["trend_fys"].index(label) if label in cfg["trend_fys"] else None
+            vals = {k: (cfg[k][i] if i is not None else 0.0) for k in keys}
+        labels.append(label)
+        for k in keys:
+            series[k].append(vals[k])
+    return labels, series
+
+
 def _mines_charts_html(report_month: str) -> str:
     """The chart cluster for this page: four independent single-series bar
     charts (Iron Ore / Clean Coal / Flux production + Sales booking, 3 FYs
@@ -445,13 +486,12 @@ def _mines_charts_html(report_month: str) -> str:
     going stale the way the old hardcoded Apr-Jul'26 snapshot did. One
     self-contained HTML fragment (inline styles only) so both the React view
     and the Jinja PDF template can drop it in verbatim."""
-    cfg = hardcoded_loader.section("sail_mines")
-    fys = cfg["trend_fys"]
+    fys, series = _trend_series(report_month)
     bars = [
-        _mini_bar_svg("Iron Ore Production", fys, cfg["iron_ore_prod_mt"], _C_IRON_ORE),
-        _mini_bar_svg("Clean Coal Production", fys, cfg["clean_coal_prod_mt"], _C_CLEAN_COAL),
-        _mini_bar_svg("Flux Production", fys, cfg["flux_prod_mt"], _C_FLUX),
-        _mini_bar_svg("Sales Booking", fys, cfg["sales_booking_mt"], _C_SALES),
+        _mini_bar_svg("Iron Ore Production", fys, series["iron_ore_prod_mt"], _C_IRON_ORE),
+        _mini_bar_svg("Clean Coal Production", fys, series["clean_coal_prod_mt"], _C_CLEAN_COAL),
+        _mini_bar_svg("Flux Production", fys, series["flux_prod_mt"], _C_FLUX),
+        _mini_bar_svg("Sales Booking", fys, series["sales_booking_mt"], _C_SALES),
     ]
 
     prev_fy_months = month_utils.get_fy_months(month_utils.get_cply_month(report_month))
