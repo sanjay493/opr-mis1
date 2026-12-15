@@ -28,6 +28,7 @@ const FORMS = {
   'mines-sales-booking': dynamic(() => import('./mines-sales-booking/Form'), { loading }),
   'special-steel': dynamic(() => import('./special-steel/Form'), { loading }),
   'special-steel-grade-clubs': dynamic(() => import('./special-steel-grade-clubs/Form'), { loading }),
+  'special-steel-fy-report': dynamic(() => import('./special-steel-fy-report/Form'), { loading }),
   'steel-sales-highlights': dynamic(() => import('./steel-sales-highlights/Form'), { loading }),
   'market-intel': dynamic(() => import('./market-intel/Form'), { loading }),
   'bf-benchmark': dynamic(() => import('./bf-benchmark/Form'), { loading }),

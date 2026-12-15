@@ -51,11 +51,12 @@ export const ENTRY_GROUPS = [
     id: 'special-steel-entry',
     route: '/data-entry/special-steel-entry',
     title: 'Special Steel Entry',
-    description: 'Value added products entry (ISP) and their grade clubbing.',
+    description: 'Value added products entry (ISP), grade clubbing, and the FY grade-wise order / despatch view.',
     icon: '🔩',
     tabs: [
       { id: 'special-steel', label: 'Value Added Products', description: 'ISP entry and corrections — other plants are auto-extracted from uploads.' },
       { id: 'special-steel-grade-clubs', label: 'Grade Clubbing - Value Added Products', description: 'Combine near-duplicate quality grades into one report row.' },
+      { id: 'special-steel-fy-report', label: 'Order / Despatch — FY Grade-wise', description: 'One plant\'s order or despatch, grade-wise for every month of an FY, as stored; editors can correct figures inline.' },
     ],
   },
   {

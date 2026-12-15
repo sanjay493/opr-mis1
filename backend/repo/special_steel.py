@@ -620,6 +620,73 @@ def despatch_rows(cur, plants, months):
     return cur.fetchall()
 
 
+def order_plant_codes(cur):
+    """fetchall() of (plant_name,) with any special_steel_orders row.
+    api_special_steel_fy (FY grade-wise report's plant picker)."""
+    cur.execute("SELECT DISTINCT plant_code AS plant_name FROM special_steel_order ORDER BY plant_code")
+    return cur.fetchall()
+
+
+def fy_grade_rows(cur, plant, months):
+    """fetchall() of (report_month, product, section, quality_grade,
+    sort_order, order_qty, actual_despatch) for one plant over months, as
+    stored (no grade clubbing). api_special_steel_fy."""
+    ph = ",".join(["%s"] * len(months))
+    cur.execute(
+        f"SELECT report_month, product, section, quality_grade, sort_order, order_qty, actual_despatch "
+        f"FROM special_steel_order WHERE plant_code=%s AND report_month IN ({ph}) "
+        f"ORDER BY report_month, sort_order, product, quality_grade, section",
+        (plant, *months),
+    )
+    return cur.fetchall()
+
+
+_FY_CELL_FIELDS = ("order_qty", "actual_despatch")
+
+
+def set_order_cell(month: str, plant: str, product: str, quality_grade: str, section: str,
+                   field: str, value: Optional[float], sort_order: int = 0):
+    """Set one figure (order_qty or actual_despatch) of one special_steel_orders
+    row, leaving the other untouched. A row missing for that month is created
+    with the other figure NULL. Inline edit of the FY grade-wise report
+    (api_special_steel_fy)."""
+    if field not in _FY_CELL_FIELDS:
+        raise ValueError(f"field must be one of {_FY_CELL_FIELDS}")
+    section = section or ""
+    stored_month = _keys.fit_month(month)
+    _keys.fits("report_month", stored_month, 7, nullable=False)
+    _keys.fits("plant_name", plant, 32, nullable=False)
+    _keys.fits("product", product, 160, nullable=False)
+    _keys.fits("quality_grade", quality_grade, 160, nullable=False)
+    _keys.fits("section", section, 160, nullable=False)
+    _keys.check_month(stored_month)
+    _keys.check_plant_model(plant, "plant_name", 32)
+    conn = connect()
+    try:
+        old = _row_dict(conn, f"{_ORDER_V1} WHERE report_month=%s AND plant_code=%s AND product=%s "
+                              "AND quality_grade=%s AND section=%s",
+                        (month, plant, product, quality_grade, section))
+        cur = conn.cursor()
+        _ver.bump(cur)
+        _keys.ensure_month(cur, stored_month, bump=False)
+        _keys.ensure_plant(cur, plant, bump=False)
+        # field is one of _FY_CELL_FIELDS (checked above), never user text
+        cur.execute(f"""
+            INSERT INTO special_steel_order
+                (report_month, plant_code, product, quality_grade, section, sort_order, {field})
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            AS new ON DUPLICATE KEY UPDATE {field} = new.{field}
+        """, (stored_month, plant, product, quality_grade, section, sort_order, value))
+        conn.commit()
+    finally:
+        conn.close()
+    new = dict(old) if old else {"report_month": month, "plant_name": plant, "product": product,
+                                 "quality_grade": quality_grade, "section": section,
+                                 "sort_order": sort_order, "order_qty": None, "actual_despatch": None}
+    new[field] = value
+    activity_context.record(f"special_steel_orders/{plant}/{product}/{quality_grade}/{month}", old, new)
+
+
 def plants_for_month(report_month):
     """{plant_name} with any special_steel_orders row for the month.
     page_missing_data."""
