@@ -152,6 +152,7 @@ export const REPORT_GROUPS = [
       { id: 'board-note', label: 'Quarterly Board Note', description: 'Quarterly Board Note (production performance) for any FY and quarter, with editable narrative.' },
       { id: 'secretary-review', label: 'Secretary Review (PPTX)', description: 'Monthly Secretary Review operations deck (.pptx) with editable narrative.' },
       { id: 'sefi', label: 'SEFI Report', description: 'SEFI report.' },
+      { id: 'plant-month-data', label: 'Plant Month Data (API)', description: 'All production and techno data of one plant for one month, as JSON: the API URL for other systems, a download and a preview.' },
     ],
   },
 ];

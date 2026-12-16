@@ -9,6 +9,7 @@ Every registration and every password change (forgotten or voluntary) is
 completed by emailing a one-time passcode — there is no "change password with
 just your old password" path, per spec.
 """
+import hashlib
 import os
 import secrets
 import smtplib
@@ -21,7 +22,7 @@ from typing import Optional
 import bcrypt
 import jwt
 from dotenv import load_dotenv
-from fastapi import Cookie, Depends, HTTPException, status
+from fastapi import Cookie, Depends, Header, HTTPException, status
 
 import dbengine
 from repo import ops as rop
@@ -202,6 +203,36 @@ def require_role(*roles: str):
 
 require_editor_or_admin = require_role("editor", "admin")
 require_admin = require_role("admin")
+
+
+# ── API keys (outside systems reading the data API) ──────────────────────────
+
+API_KEY_HEADER = "X-API-Key"
+
+
+def new_api_key() -> tuple:
+    """-> (key, key_prefix, key_hash). Only the hash is stored; the key itself
+    is shown to the admin once."""
+    key = "mis_" + secrets.token_urlsafe(32)
+    return key, key[:8], hash_api_key(key)
+
+
+def hash_api_key(key: str) -> str:
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+def require_user_or_api_key(
+    x_api_key: Optional[str] = Header(default=None),
+    mis_session: Optional[str] = Cookie(default=None),
+) -> dict:
+    """A valid X-API-Key header (outside systems) or a logged-in session (the app)."""
+    if x_api_key:
+        if not rop.api_key_exists(hash_api_key(x_api_key.strip())):
+            raise HTTPException(status_code=401, detail="Invalid API key.")
+        return {"api_key": True}
+    if not mis_session:
+        raise HTTPException(status_code=401, detail=f"Log in, or send an API key in the {API_KEY_HEADER} header.")
+    return get_current_user(mis_session)
 
 
 # ── OTP passcodes ─────────────────────────────────────────────────────────────

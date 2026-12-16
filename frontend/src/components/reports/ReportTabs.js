@@ -63,6 +63,7 @@ const VIEWS = {
   'parl-production-history': dynamic(() => import('./parl-production-history/View'), { loading }),
   'parl-techno-history': dynamic(() => import('./parl-techno-history/View'), { loading }),
   'sefi': dynamic(() => import('./sefi/View'), { loading }),
+  'plant-month-data': dynamic(() => import('./plant-month-data/View'), { loading }),
   'steel-bulletin': dynamic(() => import('./steel-bulletin/View'), { loading }),
   'cmd-monthly-report': dynamic(() => import('./cmd-monthly-report/View'), { loading }),
   'rake-despatch': dynamic(() => import('./rake-despatch/View'), { loading }),

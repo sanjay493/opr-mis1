@@ -495,6 +495,7 @@ from api_unified_techno import router as unified_techno_router
 from api_techno_manual import router as techno_manual_router
 from api_special_steel_clubs import router as special_steel_clubs_router
 from api_special_steel_fy import router as special_steel_fy_router
+from api_plant_month_data import router as plant_month_data_router
 from api_mcr_techno import router as mcr_techno_router
 from api_coal_co2_techno import router as coal_co2_techno_router
 from api_coal_omi_techno import router as coal_omi_techno_router
@@ -1072,6 +1073,7 @@ app.include_router(unified_techno_router)
 app.include_router(techno_manual_router)
 app.include_router(special_steel_clubs_router)
 app.include_router(special_steel_fy_router)
+app.include_router(plant_month_data_router)
 app.include_router(mcr_techno_router)
 app.include_router(coal_co2_techno_router)
 app.include_router(coal_omi_techno_router)

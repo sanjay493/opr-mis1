@@ -520,6 +520,38 @@ def set_allowed_email_barred(cur, barred, barred_by, barred_at, email):
     )
 
 
+# ── api_key (api_admin.py, auth.require_user_or_api_key) ─────────────────────
+
+def api_key_rows(cur):
+    """fetchall() of (key_id, name, key_prefix, created_by, created_at), newest first."""
+    cur.execute("SELECT key_id, name, key_prefix, created_by, created_at FROM api_key "
+                "ORDER BY created_at DESC, key_id DESC")
+    return cur.fetchall()
+
+
+def insert_api_key(cur, name, key_prefix, key_hash, created_by, created_at):
+    """created_at: naive UTC datetime. The caller commits."""
+    cur.execute("INSERT INTO api_key (name, key_prefix, key_hash, created_by, created_at) "
+                "VALUES (%s, %s, %s, %s, %s)", (name, key_prefix, key_hash, created_by, created_at))
+
+
+def delete_api_key(cur, key_id):
+    """The caller commits. Returns rows deleted."""
+    cur.execute("DELETE FROM api_key WHERE key_id=%s", (key_id,))
+    return cur.rowcount
+
+
+def api_key_exists(key_hash) -> bool:
+    """True when a key with this SHA-256 hex is stored."""
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT 1 FROM api_key WHERE key_hash=%s", (key_hash,))
+        return cur.fetchone() is not None
+    finally:
+        conn.close()
+
+
 # ── activity_log / page_visits (api_admin.py) ────────────────────────────────
 
 def activity_log_user_rows(cur):

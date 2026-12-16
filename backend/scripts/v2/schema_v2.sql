@@ -1470,6 +1470,21 @@ CREATE TABLE app_user (
     UNIQUE KEY uq_app_user_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- API keys for outside systems reading the data API (api_plant_month_data.py;
+-- managed on Admin > API Keys). Only the SHA-256 hex of a key is stored;
+-- key_prefix (its first 8 characters) identifies it in the list.
+CREATE TABLE api_key (
+    key_id     INT          NOT NULL AUTO_INCREMENT,
+    name       VARCHAR(190) NOT NULL,
+    key_prefix CHAR(8)      NOT NULL,
+    key_hash   CHAR(64)     NOT NULL,
+    created_by VARCHAR(190) NULL,
+    created_at DATETIME(6)  NOT NULL,
+    PRIMARY KEY (key_id),
+    -- repo.ops.api_key_exists
+    UNIQUE KEY uq_api_key_hash (key_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- v1 allowed_emails. added_by / added_at -> created_by / created_at.
 CREATE TABLE allowed_email (
     email      VARCHAR(190) NOT NULL,

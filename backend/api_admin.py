@@ -36,6 +36,55 @@ class PermissionsRequest(BaseModel):
     can_delete: bool = True
 
 
+# ── API keys (outside systems reading /api/plant-month-data) ─────────────────
+
+class ApiKeyCreate(BaseModel):
+    name: str
+
+
+@router.get("/api-keys")
+def list_api_keys():
+    conn = dbengine.connect()
+    try:
+        rows = rop.api_key_rows(conn.cursor())
+    finally:
+        conn.close()
+    return {"keys": [{"key_id": r[0], "name": r[1], "key_prefix": r[2], "created_by": r[3],
+                      "created_at": str(r[4]) if r[4] else None} for r in rows]}
+
+
+@router.post("/api-keys")
+def create_api_key(body: ApiKeyCreate, admin: dict = Depends(auth.require_admin)):
+    """The key is returned only here, once; only its hash is stored."""
+    name = body.name.strip()
+    if not name or len(name) > 190:
+        raise HTTPException(400, "Give the key a name (up to 190 characters), e.g. the system that will use it.")
+    key, prefix, key_hash = auth.new_api_key()
+    conn = dbengine.connect()
+    try:
+        rop.insert_api_key(conn.cursor(), name, prefix, key_hash, admin["email"],
+                           datetime.now(timezone.utc).replace(tzinfo=None))
+        conn.commit()
+    finally:
+        conn.close()
+    auth.log_activity(admin, "insert", "api_key", f"created API key {prefix}... ({name})")
+    return {"key": key, "key_prefix": prefix, "name": name}
+
+
+@router.delete("/api-keys/{key_id}")
+def revoke_api_key(key_id: int, admin: dict = Depends(auth.require_admin)):
+    conn = dbengine.connect()
+    try:
+        deleted = rop.delete_api_key(conn.cursor(), key_id)
+        conn.commit()
+    finally:
+        conn.close()
+    if not deleted:
+        raise HTTPException(404, "No such API key.")
+    auth.log_activity(admin, "delete", "api_key", f"revoked API key #{key_id}")
+    return {"status": "ok"}
+
+
 # ── allow-list management ────────────────────────────────────────────────────
 
 @router.get("/allowed-emails")

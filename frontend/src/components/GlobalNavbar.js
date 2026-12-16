@@ -398,6 +398,11 @@ export default function GlobalNavbar() {
                             ✉️ Allowed Emails
                           </div>
                         </Link>
+                        <Link href="/admin/api-keys" style={{ textDecoration: 'none' }}>
+                          <div style={{ padding: '12px 18px', color: '#202124', fontSize: '12pt', borderBottom: '1px solid #e8eaed' }}>
+                            🔑 API Keys
+                          </div>
+                        </Link>
                         <Link href="/admin/activity-log" style={{ textDecoration: 'none' }}>
                           <div style={{ padding: '12px 18px', color: '#202124', fontSize: '12pt', borderBottom: '1px solid #e8eaed' }}>
                             📜 Activity Log

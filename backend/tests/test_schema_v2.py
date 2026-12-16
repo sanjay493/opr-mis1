@@ -27,7 +27,7 @@ NEW_DIMENSIONS = {"plant", "cal_month", "unique_activity", "unique_activity_tag"
                   "rake_despatch_upload", "rake_despatch_type", "rake_despatch_history",
                   "rake_despatch_month", "rake_slab_despatch", "rake_export_despatch",
                   "rail_loading_monthly", "rail_prod_despatch_monthly", "iron_ore_rake", "mining_leases", "worklog_job_skip", "major_unit_daily_history",
-                  "special_steel_ipt_actual"}
+                  "special_steel_ipt_actual", "api_key"}
 JSON_ARCHIVES = {"production_data_json", "production_plan_json", "stock_data_json",
                  "ipt_data_json", "special_steel_json"}
 

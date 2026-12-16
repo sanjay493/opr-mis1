@@ -23,7 +23,7 @@ WRITE_RE = re.compile(r"^\s*(INSERT|UPDATE|DELETE|REPLACE)\b")
 
 # (module, function) -> reason. Tables: users, allowed_emails, otp_codes,
 # activity_log, page_visits, admin_notifications, todo_jobs, daily_work_log,
-# worklog_job_skip.
+# worklog_job_skip, api_key.
 EXEMPT = {
     ("ops", "log_page_visit"): "page_visits",
     ("ops", "_add_admin_notification"): "admin_notifications",
@@ -40,6 +40,8 @@ EXEMPT = {
     ("ops", "upsert_allowed_email"): "allowed_emails",
     ("ops", "delete_allowed_email"): "allowed_emails",
     ("ops", "set_allowed_email_barred"): "allowed_emails",
+    ("ops", "insert_api_key"): "api_key",
+    ("ops", "delete_api_key"): "api_key",
     ("ops", "insert_todo_job"): "todo_jobs",
     ("ops", "update_todo_job"): "todo_jobs",
     ("ops", "complete_todo_job"): "todo_jobs",

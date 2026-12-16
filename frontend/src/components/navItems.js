@@ -230,6 +230,7 @@ export const ACCOUNT_LINKS = [
 export const ADMIN_LINKS = [
   { label: 'Manage Users', link: '/admin/users', icon: '🛠️' },
   { label: 'Allowed Emails', link: '/admin/allowed-emails', icon: '✉️' },
+  { label: 'API Keys', link: '/admin/api-keys', icon: '🔑' },
   { label: 'Activity Log', link: '/admin/activity-log', icon: '📜' },
   { label: 'Backup & Restore', link: '/admin/backup', icon: '💾' },
   { label: 'Site Visits', link: '/admin/site-visits', icon: '🌐' },
