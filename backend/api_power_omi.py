@@ -79,6 +79,69 @@ async def preview_power_omi(file: UploadFile = File(..., description="Power-OIS 
             pass
 
 
+def _item_names() -> list:
+    """Every editable DB item_name of one month, in the report's column order."""
+    import page_power_data as pp
+    names = [f"plan_{k}" for k, _ in pp._PLAN_ITEMS]
+    names += [f"actual_{k}" for k, _ in pp._ACTUAL_ITEMS]
+    names += [k for k, _ in pp._GRID_ITEMS]
+    names += [f"last_year_{k}" for k, _ in pp._LAST_YEAR_ITEMS]
+    return names
+
+
+@router.get("/month")
+async def get_power_month(month: str):
+    """One month's stored power figures for every plant, with the layout the
+    edit page draws: {plants, columns:[{item,label,group}], values:{plant:{item:v}}}.
+    Cumulative snapshots are the same item names with a `_cum` suffix."""
+    import page_power_data as pp
+    conn = dbengine.connect()
+    cur = conn.cursor()
+    try:
+        rows = rmisc.power_rows_for_months(cur, [month])
+    finally:
+        conn.close()
+    values: dict = {p: {} for p in pp._PLANTS}
+    for _rm, plant, item, value in rows:
+        values.setdefault(plant, {})[item] = value
+    columns = (
+        [{"item": f"plan_{k}", "label": l, "group": "PLAN"} for k, l in pp._PLAN_ITEMS]
+        + [{"item": f"actual_{k}", "label": l, "group": "ACTUAL"} for k, l in pp._ACTUAL_ITEMS]
+        + [{"item": k, "label": l, "group": "GRID & CONSUMPTION"} for k, l in pp._GRID_ITEMS]
+        + [{"item": f"last_year_{k}", "label": l, "group": "LAST YEAR"} for k, l in pp._LAST_YEAR_ITEMS]
+    )
+    return {"month": month, "plants": pp._PLANTS, "columns": columns, "values": values}
+
+
+@router.put("/month")
+async def put_power_month(payload: dict):
+    """Body: { month, values: [{plant, item, value}] } — value null clears the
+    figure. Only items of the page's own columns (month or `_cum`) are taken."""
+    import page_power_data as pp
+    month = payload.get("month") or ""
+    values = payload.get("values") or []
+    if not month or not values:
+        raise HTTPException(status_code=400, detail="month and values are required")
+    allowed = set(_item_names()) | {f"{n}_cum" for n in _item_names()}
+    for v in values:
+        if v.get("plant") not in pp._PLANTS or v.get("item") not in allowed:
+            raise HTTPException(status_code=400, detail=f"Unknown plant/item: {v.get('plant')}/{v.get('item')}")
+        if v.get("value") is not None:
+            try:
+                v["value"] = float(v["value"])
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=400, detail=f"Not a number: {v['plant']}/{v['item']}")
+    conn = dbengine.connect()
+    cur = conn.cursor()
+    try:
+        for v in values:
+            rmisc.upsert_power_value(cur, month, v["plant"], v["item"], v["value"])
+        conn.commit()
+    finally:
+        conn.close()
+    return {"status": "success", "saved": len(values)}
+
+
 @router.post("/insert")
 async def insert_power_omi(payload: dict):
     """Body: { records: [{report_month, plant_name, item_name, value}, ...],

@@ -88,10 +88,15 @@ export default function PlantMonthData() {
         </a>
       </div>
 
-      <div style={{ marginBottom: 18, fontSize: 13 }}>
-        <span style={labelStyle}>API URL: </span>
-        <a href={`${API}${path}`} target="_blank" rel="noreferrer" style={{ fontFamily: 'monospace' }}>{fullUrl}</a>
-        <button onClick={() => navigator.clipboard?.writeText(fullUrl)} style={{ marginLeft: 8, padding: '2px 10px', fontSize: 12, borderRadius: 4, border: '1px solid #d1d5db', background: '#fff', cursor: 'pointer' }}>Copy</button>
+      <div style={{ marginBottom: 18, fontSize: 13, background: '#e8f0fe', border: '1px solid #aecbfa', borderRadius: 8, padding: '14px 18px' }}>
+        <div style={{ fontSize: 15, fontWeight: 700, color: '#174ea6', marginBottom: 8 }}>🔗 API URLs for {plant}, {month}</div>
+        {[['JSON', fullUrl], ['Excel', fullUrl.replace('/api/plant-month-data', '/api/plant-month-data/xlsx')]].map(([name, u]) => (
+          <div key={name} style={{ marginBottom: 6 }}>
+            <span style={{ ...labelStyle, display: 'inline-block', width: 52 }}>{name}</span>
+            <a href={u} target="_blank" rel="noreferrer" style={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>{u}</a>
+            <button onClick={() => navigator.clipboard?.writeText(u)} style={{ marginLeft: 8, padding: '2px 10px', fontSize: 12, borderRadius: 4, border: '1px solid #d1d5db', background: '#fff', cursor: 'pointer' }}>Copy</button>
+          </div>
+        ))}
         <div style={{ marginTop: 6, color: '#4b5563' }}>
           Needs login. Outside systems send an API key (an administrator makes one on Admin &gt; API Keys) in the
           header <code>X-API-Key: &lt;key&gt;</code>, e.g. <code>curl -H &quot;X-API-Key: &lt;key&gt;&quot; &quot;{fullUrl}&quot;</code>

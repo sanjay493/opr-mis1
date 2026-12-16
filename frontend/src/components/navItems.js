@@ -86,6 +86,8 @@ export const NAV_ITEMS = [
             desc: 'Track inter-plant transfers and movements between facilities.' },
           { label: 'Conversion Data', link: '/data-entry/conversion', subject: PROD, icon: '⚡',
             desc: 'Enter monthly conversion data for SAIL consolidated.' },
+          { label: 'Plant Wise Power Data', link: '/data-entry/power-data', subject: ENV, icon: '🔌',
+            desc: 'Edit any month\'s power figures (plan, actual, grid, last year, cumulative) behind the PDF page Plant Wise Power Data.' },
         ]
       },
       {
@@ -143,6 +145,8 @@ export const NAV_ITEMS = [
           { label: 'OMI Report (PDF)', link: '/report', subject: WHOLE, icon: '📈' },
           { label: 'ABP', link: '/reports/abp', subject: WHOLE, icon: '🎯' },
           { label: 'External & Routine Reports', link: '/reports/external', subject: WHOLE, icon: '📮' },
+          { label: 'Plant Month Data (API & Excel)', link: '/reports/external?tab=plant-month-data', subject: WHOLE, icon: '🔗',
+            desc: 'Any plant, any month: all production and techno data as the API URL for other systems, an Excel download and a preview.' },
         ]
       },
       {
@@ -208,6 +212,11 @@ export const NAV_ITEMS = [
         ]
       },
     ]
+  },
+  {
+    label: 'API',
+    icon: '🔗',
+    link: '/reports/external?tab=plant-month-data'
   },
   {
     label: 'Sitemap',
