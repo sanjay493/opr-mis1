@@ -70,7 +70,7 @@ export default function PlantMonthData() {
     <ReportPage
       maxWidth={1240}
       title="Plant Month Data (API)"
-      description="All production and techno data of one plant for one month, as JSON."
+      description="All production and techno data of one plant for one month, as JSON or Excel."
     >
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14, border: '1px solid #dadce0', borderRadius: 8, padding: '14px 18px' }}>
         <label style={labelStyle} htmlFor="pmd-plant">Plant</label>
@@ -82,6 +82,10 @@ export default function PlantMonthData() {
         <button onClick={download} disabled={!data} style={{ marginLeft: 12, padding: '7px 16px', fontSize: 13, fontWeight: 600, borderRadius: 6, border: '1px solid #1a73e8', background: '#1a73e8', color: '#fff', cursor: data ? 'pointer' : 'not-allowed', opacity: data ? 1 : 0.5 }}>
           Download JSON
         </button>
+        <a href={data ? `${API}/api/plant-month-data/xlsx?plant=${plant}&month=${month}` : undefined} aria-disabled={!data}
+          style={{ padding: '7px 16px', fontSize: 13, fontWeight: 600, borderRadius: 6, border: '1px solid #188038', background: '#188038', color: '#fff', textDecoration: 'none', pointerEvents: data ? 'auto' : 'none', opacity: data ? 1 : 0.5 }}>
+          Download Excel
+        </a>
       </div>
 
       <div style={{ marginBottom: 18, fontSize: 13 }}>
