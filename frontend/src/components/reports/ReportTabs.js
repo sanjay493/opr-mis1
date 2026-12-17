@@ -34,6 +34,7 @@ const VIEWS = {
   'ipt-fy': dynamic(() => import('./ipt-fy/View'), { loading }),
   'iron-ore-mines': dynamic(() => import('./iron-ore-mines/View'), { loading }),
   'mines-group-wise': dynamic(() => import('./mines-group-wise/View'), { loading }),
+  'coal-flux-mines': dynamic(() => import('./coal-flux-mines/View'), { loading }),
   'mines-performance': dynamic(() => import('./mines-performance/View'), { loading }),
   'production-cost': dynamic(() => import('./production-cost/View'), { loading }),
   'production-loss-analysis': dynamic(() => import('./production-loss-analysis/View'), { loading }),

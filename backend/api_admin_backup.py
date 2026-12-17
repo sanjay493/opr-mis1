@@ -299,6 +299,7 @@ def _live_is_v2() -> bool:
 
 
 _LOCK_NAME = "mis_admin_backup_restore"
+_RESTORE_TIMEOUT_S = 900
 
 
 def _acquire_admin_lock():
@@ -414,16 +415,17 @@ def restore_backup(filename: str, confirm_data_loss: bool = False, admin: dict =
                 try:
                     result = subprocess.run(
                         [str(bin_dir / "mysql.exe"), f"--defaults-extra-file={ini_path}", _db_name()],
-                        stdin=stdin_file, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180,
+                        # A full ~14 MB dump takes ~3 min here (about 1.5 s of DDL per table), so 180 s cut it off mid-way.
+                        stdin=stdin_file, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=_RESTORE_TIMEOUT_S,
                     )
                 except subprocess.TimeoutExpired:
                     raise HTTPException(
                         status_code=504,
                         detail=(
-                            "Restore timed out after 180s — likely blocked by a long-running query or "
-                            "open transaction on mis_reports. Check SHOW FULL PROCESSLIST / "
-                            "information_schema.innodb_trx, clear the blocker, and retry. "
-                            f"Data was not changed — pre-restore snapshot saved as {prerestore_name}."
+                            f"Restore timed out after {_RESTORE_TIMEOUT_S}s and stopped part-way: tables before "
+                            f"the stopping point now hold the backup's data, the rest still hold the old data. "
+                            f"Check SHOW FULL PROCESSLIST for a blocker on {_db_name()}, then retry, or restore "
+                            f"the pre-restore snapshot {prerestore_name} to go back."
                         ),
                     )
             if result.returncode != 0:

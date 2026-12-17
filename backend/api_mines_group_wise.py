@@ -30,6 +30,56 @@ def mines_group_wise_json(fy_start: int = Query(...)):
     return _data(fy_start)
 
 
+# Coal & Flux mines: rows = (block, measure, label, section, items summed).
+# Same sail_mines_monthly entries as the SAIL Mines page (4.5); '000 T.
+_COAL_FLUX_ROWS = [
+    ("Coal Mines", "Production", "Raw Coking Coal", "coal_prod", ["Raw Coking Coal"]),
+    ("Coal Mines", "Production", "Thermal Coal", "coal_prod", ["Thermal Coal"]),
+    ("Coal Mines", "Production", "Total Coal", "coal_prod", ["Raw Coking Coal", "Thermal Coal"]),
+    ("Coal Mines", "Despatch", "Clean Coal", "coal_despatch", ["Clean Coal"]),
+    ("Coal Mines", "Despatch", "Thermal Coal (incl. Middlings)", "coal_despatch", ["Thermal"]),
+] + [
+    ("Flux Mines", measure, label, section, items)
+    for measure, section in (("Production", "flux_prod"), ("Despatch", "flux_despatch"))
+    for label, items in (
+        ("KTR Limestone", ["KTR Limestone"]),
+        ("Nandani Limestone", ["Nandani Limestone"]),
+        ("Total Limestone", ["KTR Limestone", "Nandani Limestone"]),
+        ("Hirri Dolomite", ["Hirri Dolomite"]),
+        ("Total Flux", ["KTR Limestone", "Nandani Limestone", "Hirri Dolomite"]),
+    )
+]
+
+
+def _sum(values):
+    present = [float(v) for v in values if v is not None]
+    return sum(present) if present else None
+
+
+def coal_flux_data(fy_start: int) -> dict:
+    from repo import mines as rmn
+    months = mines_group_wise._months(fy_start)
+    monthly = rmn.get_sail_mines_monthly(months)
+    rows = []
+    for block, measure, label, section, items in _COAL_FLUX_ROWS:
+        cells = {}
+        for m in months:
+            got = [monthly.get(m, {}).get(section, {}).get(i, {}) for i in items]
+            cells[m] = {k: _sum(g.get(k) for g in got) for k in ("plan", "actual")}
+        rows.append({
+            "block": block, "measure": measure, "label": label, "is_total": len(items) > 1,
+            "months": cells,
+            "fy_total": {k: _sum(c[k] for c in cells.values()) for k in ("plan", "actual")},
+        })
+    return {"fy_label": f"{fy_start}-{str(fy_start + 1)[2:]}", "months": months, "rows": rows}
+
+
+@router.get("/coal-flux")
+def coal_flux_json(fy_start: int = Query(...)):
+    _check_fy_start(fy_start)
+    return coal_flux_data(fy_start)
+
+
 _MONTH_LABEL = {
     "04": "Apr", "05": "May", "06": "Jun", "07": "Jul", "08": "Aug", "09": "Sep",
     "10": "Oct", "11": "Nov", "12": "Dec", "01": "Jan", "02": "Feb", "03": "Mar",

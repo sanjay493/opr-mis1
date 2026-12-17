@@ -57,12 +57,14 @@ function PctOfPlan({ actual, plan }) {
 // Monthly: the months of one FY. Annual: the 12 FYs ending at the selected
 // one (GET /api/production-annual: each FY is the sum of its months, a
 // daily-rate item the days-weighted average).
-const VIEWS = [{ id: 'monthly', label: 'Monthly' }, { id: 'annual', label: 'Annual' }];
+// Month: one month of the FY plus its cumulative (Apr..month) as the last column.
+const VIEWS = [{ id: 'monthly', label: 'Monthly' }, { id: 'month', label: 'Month + Cumulative' }, { id: 'annual', label: 'Annual' }];
 
 export default function ProductionFYPage() {
   const [view, setView] = useState('monthly');
   const [fySel, setFyStart] = useState(null);           // null = latest FY (Annual: the last FY shown)
   const [mode, setMode] = useState('actual'); // 'actual' | 'plan'
+  const [monthSel, setMonthSel] = useState(null);       // Month view; null = latest month with data
   const [actionError, setError] = useState(null);       // download failures
   const [downloading, setDownloading] = useState(null); // 'excel' | 'pdf' | null
   const [showPct, setShowPct] = useState(false);         // "% of plan" under actuals
@@ -89,6 +91,7 @@ export default function ProductionFYPage() {
   const fys = fysQ.data?.fys || [];
   const fyStart = fySel ?? fys[0]?.fy_start ?? null;
   const annual = view === 'annual';
+  const monthView = view === 'month';
   const dataQ = useApi(fyStart != null && (annual ? `/api/production-annual?end_fy=${fyStart}` : `/api/production-fy?fy_start=${fyStart}`));
   const data = dataQ.data ?? null;
   const loading = dataQ.isFetching;
@@ -128,15 +131,22 @@ export default function ProductionFYPage() {
 
   // The data of the other view lingers while the new one loads: show only a match.
   const shown = data && (data.view === 'annual') === annual ? data : null;
-  const months = shown?.months || [];
+  const fyMonths = shown?.months || [];
+  // Month view: the chosen month (default: latest with any figure) and Apr..that month.
+  const lastWithData = [...fyMonths].reverse()
+    .find((m) => shown.plants.some((p) => p.items.some((it) => it[mode][m] != null))) ?? fyMonths[0];
+  const selMonth = monthView ? (fyMonths.includes(monthSel) ? monthSel : lastWithData) : null;
+  const totalMonths = monthView ? fyMonths.slice(0, fyMonths.indexOf(selMonth) + 1) : fyMonths;
+  const months = monthView ? [selMonth] : fyMonths;
   const colLabel = (m) => (annual ? shown.labels[m] : monthLabel(m));
+  const totalLabel = monthView ? `Cum. ${monthLabel(fyMonths[0])}–${monthLabel(selMonth)}` : 'Total';
 
-  // In Plan view, hide plants that have no plan rows at all for this FY
+  // In Plan view, hide plants that have no plan rows at all for this FY (Month view: up to the month)
   const visiblePlants = (shown?.plants || [])
     .map((p) => ({
       ...p,
       items: p.items.filter((it) =>
-        months.some((m) => it[mode][m] != null)
+        totalMonths.some((m) => it[mode][m] != null)
       ),
     }))
     .filter((p) => p.items.length > 0);
@@ -145,10 +155,12 @@ export default function ProductionFYPage() {
     <ReportPage
       fill
       maxWidth={1600}
-      title={`Production — ${annual ? 'Annual' : 'Monthly'} ${mode === 'actual' ? '(Actual)' : '(Plan)'}`}
+      title={`Production — ${annual ? 'Annual' : monthView ? 'Month & Cumulative' : 'Monthly'} ${mode === 'actual' ? '(Actual)' : '(Plan)'}`}
       description={annual
         ? `All plants, all items — ${mode} figures for the 12 financial years up to the selected one ('000 T unless stated)`
-        : `All plants, all items — monthly ${mode} figures for the selected financial year ('000 T unless stated)`}
+        : monthView
+          ? `All plants, all items — ${mode} figures for the selected month and the FY cumulative up to it ('000 T unless stated)`
+          : `All plants, all items — monthly ${mode} figures for the selected financial year ('000 T unless stated)`}
     >
         <FilterBar actions={<>
           {loading && <span className={es.ctxNote}>Loading…</span>}
@@ -171,6 +183,13 @@ export default function ProductionFYPage() {
               ))}
             </select>
           </Field>
+          {monthView && fyMonths.length > 0 && (
+            <Field label="Month" htmlFor="pfy-month">
+              <select id="pfy-month" className={es.control} style={{ minWidth: 100 }} value={selMonth ?? ''} onChange={(e) => setMonthSel(e.target.value)}>
+                {fyMonths.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+              </select>
+            </Field>
+          )}
           <Field label="Figures">
             <Toggle label="Figures" value={mode} onChange={setMode}
                     options={[{ id: 'actual', label: 'Actual' }, { id: 'plan', label: 'Plan' }]} />
@@ -212,7 +231,7 @@ export default function ProductionFYPage() {
                     {months.map((m) => (
                       <th key={m} style={{ ...cellBase, ...HEAD_CELL, minWidth: annual ? '90px' : '76px' }}>{colLabel(m)}</th>
                     ))}
-                    {!annual && <th style={{ ...cellBase, ...HEAD_CELL, minWidth: '90px', borderLeft: '1px solid #dadce0', color: '#174ea6' }}>Total</th>}
+                    {!annual && <th style={{ ...cellBase, ...HEAD_CELL, minWidth: '90px', borderLeft: '1px solid #dadce0', color: '#174ea6' }}>{totalLabel}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -239,8 +258,8 @@ export default function ProductionFYPage() {
                         </tr>
                         {!isCollapsed && plant.items.map((item, idx) => {
                           const values = item[mode];
-                          const total = rowTotal(item.item_name, values, months);
-                          const planTotal = rowTotal(item.item_name, item.plan, months.filter((m) => values[m] != null));
+                          const total = rowTotal(item.item_name, values, totalMonths);
+                          const planTotal = rowTotal(item.item_name, item.plan, totalMonths.filter((m) => values[m] != null));
                           const zebra = idx % 2 === 1 ? '#f8f9fa' : '#ffffff';
                           const showPctRow = mode === 'actual' && showPct;
                           return (
@@ -278,7 +297,7 @@ export default function ProductionFYPage() {
               <div style={{ marginTop: 6, fontSize: 11.5, color: 'var(--ui-text-tertiary)' }}>
                 {annual
                   ? '% of plan = actual ÷ AAP plan for the FY, over the months with an actual.'
-                  : '% of plan = actual ÷ AAP plan for that month (Total: over the months with an actual).'}
+                  : `% of plan = actual ÷ AAP plan for that month (${monthView ? 'Cum.' : 'Total'}: over the months with an actual).`}
                 {' '}Green ≥ 100%, amber 95–99%, red &lt; 95%.
               </div>
             )}
