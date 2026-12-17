@@ -12,9 +12,10 @@ per direct instruction, the bottom table always starts at FY2007-08.
 
 Aggregation mirrors conventions already established elsewhere in this
 codebase for these exact figures:
-  - Hot Metal / Total Crude Steel / Pig Iron / Saleable Steel: prefer the
-    directly-stored 'SAIL' plant row for a month, falling back to a live sum
-    of all 8 plants -- same as page7_13.py's _sail_or_sum.
+  - Hot Metal / Total Crude Steel / Pig Iron / Saleable Steel: prefer a live
+    sum of the 8 plants for a month, falling back to the stored 'SAIL' row
+    only when no plant has data -- same as repo.production's
+    get_sail_production_actual (a stored SAIL row goes stale).
   - Finished Steel: prefer a LIVE sum of all 8 plants (self-consistent --
     doesn't drift when a constituent plant's own figure is corrected
     afterwards), falling back to the stored SAIL row only when the live sum
@@ -117,11 +118,12 @@ def generate_sail8_trend_separator() -> dict:
 
 
 def _direct_or_live(item: str, month: str, data: dict, sail_direct: dict):
-    direct = sail_direct.get(item, {}).get(month)
-    if direct is not None:
-        return direct
+    # Live plant sum first, same as db.get_sail_production_actual: a stored
+    # SAIL row goes stale once any plant's figure is added or revised.
     pv = [data.get(item, {}).get(p, {}).get(month) for p in _SAIL_8]
-    return sum(v for v in pv if v is not None) if any(v is not None for v in pv) else None
+    if any(v is not None for v in pv):
+        return sum(v for v in pv if v is not None)
+    return sail_direct.get(item, {}).get(month)
 
 
 def _finished_steel_value(month: str, data: dict, sail_direct: dict):
