@@ -284,7 +284,8 @@ export default function SummaryTemplate({ data, onCellChange, selectedMonth }) {
               <col style={{ width: '6%' }} /><col style={{ width: '6%' }} />
               <col style={{ width: '6%' }} /><col style={{ width: '6%' }} />
               <col style={{ width: '6%' }} /><col style={{ width: '5%' }} />
-              <col style={{ width: '6%' }} /><col style={{ width: '6%' }} />
+              {/* YTD APP/ACT at 7%: 5-digit YTD totals (≥10,000 from Sep) clip at 6% */}
+              <col style={{ width: '7%' }} /><col style={{ width: '7%' }} />
               <col style={{ width: '6%' }} /><col style={{ width: '6%' }} />
               <col style={{ width: '7%' }} /><col style={{ width: '6%' }} />
             </colgroup>
