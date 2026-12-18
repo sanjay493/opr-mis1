@@ -92,7 +92,18 @@ def _month_header(month: str) -> str:
 
 
 def _row_label_values(row, row_cols_keys):
-    return [row[k] for k in row_cols_keys]
+    return [row.get(k) for k in row_cols_keys]
+
+
+def _expand_modes(rows):
+    """Despatch rows -> Rail / Road sub-rows + a Total row (Plan sits on Total only)."""
+    out = []
+    for row in rows:
+        if "modes" not in row:
+            out.append(row)
+            continue
+        out += [{**row, **m} for m in row["modes"]] + [{**row, "mode_name": "Total"}]
+    return out
 
 
 def _write_sheet(ws, data: dict, section: dict, row_cols_keys, row_cols_headers, title: str):
@@ -107,8 +118,9 @@ def _write_sheet(ws, data: dict, section: dict, row_cols_keys, row_cols_headers,
     total_fill = PatternFill("solid", fgColor="FEF3C7")
     bold = Font(bold=True)
     center = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    vertical = Alignment(text_rotation=90, horizontal="center", vertical="center", wrap_text=True)
 
-    label_cols = len(row_cols_headers)  # 1 for Production (Commodity), 2 for Despatch (Commodity, Destination)
+    label_cols = len(row_cols_headers)  # 1 for Production (Commodity), 3 for Despatch (Commodity, Destination, Mode)
     first_label_col = 3  # col 1 = Group, col 2 = Mine, col 3.. = Commodity[, Destination]
     qty_start_col = first_label_col + label_cols
     ncols = qty_start_col - 1 + len(months) * 2 + 2  # +FY Total(Plan,Actual)
@@ -159,43 +171,47 @@ def _write_sheet(ws, data: dict, section: dict, row_cols_keys, row_cols_headers,
             if fill:
                 cell.fill = fill
 
+    def total_row(r, label, cells):
+        ws.cell(r, 1, label).font = bold
+        write_values(r, cells["months"], cells["fy_total"], fill=total_fill)
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=qty_start_col - 1)
+
     r = h2 + 1
     for g in section["groups"]:
         group_start = r
         for mine in g["mines"]:
             mine_start = r
-            for row in mine["rows"]:
+            for row in _expand_modes(mine["rows"]):
                 for i, val in enumerate(_row_label_values(row, row_cols_keys)):
                     ws.cell(r, first_label_col + i, val)
-                write_values(r, row["months"], row["fy_total"])
+                write_values(r, row["months"], row["fy_total"],
+                             fill=mine_fill if row.get("mode_name") == "Total" else None)
                 r += 1
-            if r > mine_start:
-                ws.cell(mine_start, 2, mine["mine_name"])
-                if r - 1 > mine_start:
-                    ws.merge_cells(start_row=mine_start, start_column=2, end_row=r - 1, end_column=2)
-                ws.cell(mine_start, 2).font = bold
-                ws.cell(mine_start, 2).alignment = Alignment(vertical="center")
-                for rr in range(mine_start, r):
-                    ws.cell(rr, 2).fill = mine_fill
-            ws.cell(r, 2, f"{mine['mine_name']} Total")
-            ws.cell(r, 2).font = bold
+            ws.cell(r, first_label_col, "Mine Total")
+            ws.cell(r, first_label_col).font = bold
             write_values(r, mine["total"]["months"], mine["total"]["fy_total"], fill=mine_fill)
+            if label_cols > 1:
+                ws.merge_cells(start_row=r, start_column=first_label_col, end_row=r, end_column=qty_start_col - 1)
+            # mine name runs vertically down its rows and its Total row
+            ws.cell(mine_start, 2, mine["mine_name"])
+            if r > mine_start:
+                ws.merge_cells(start_row=mine_start, start_column=2, end_row=r, end_column=2)
+            ws.cell(mine_start, 2).font = bold
+            ws.cell(mine_start, 2).alignment = vertical
             r += 1
         ws.cell(group_start, 1, g["group_name"])
         if r - 1 > group_start:
             ws.merge_cells(start_row=group_start, start_column=1, end_row=r - 1, end_column=1)
         ws.cell(group_start, 1).font = bold
-        ws.cell(group_start, 1).alignment = Alignment(text_rotation=90, horizontal="center", vertical="center")
-        ws.cell(r, 2, f"{g['group_name']} Total")
-        ws.cell(r, 2).font = bold
-        write_values(r, g["total"]["months"], g["total"]["fy_total"], fill=total_fill)
+        ws.cell(group_start, 1).alignment = vertical
+        total_row(r, f"{g['group_name']} Total", g["total"])
         r += 1
 
-    ws.cell(r, 2, "SAIL TOTAL")
-    ws.cell(r, 2).font = bold
-    write_values(r, section["sail_total"]["months"], section["sail_total"]["fy_total"], fill=total_fill)
+    total_row(r, "SAIL TOTAL", section["sail_total"])
 
-    widths = [5, 16] + [14] * label_cols + [9] * (len(months) * 2) + [10, 10]
+    widths = [5, 5] + [14] * label_cols + [9] * (len(months) * 2) + [10, 10]
+    if label_cols == 3:
+        widths[4] = 7  # Mode
     for c, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(c)].width = w
     ws.row_dimensions[h1].height = 26
@@ -214,8 +230,8 @@ def mines_group_wise_xlsx(fy_start: int = Query(...)):
     _write_sheet(ws1, data, data["production"], ["material_name"], ["Commodity"], "Iron Ore Mines Production")
 
     ws2 = wb.create_sheet("Despatch")
-    _write_sheet(ws2, data, data["despatch"], ["material_name", "end_use_name"],
-                 ["Commodity", "Destination"], "Iron Ore Mines Despatch")
+    _write_sheet(ws2, data, data["despatch"], ["material_name", "end_use_name", "mode_name"],
+                 ["Commodity", "Destination", "Mode"], "Iron Ore Mines Despatch")
 
     ws3 = wb.create_sheet("Reported Production")
     _write_sheet(ws3, data, data["reported_production"], ["material_name"],

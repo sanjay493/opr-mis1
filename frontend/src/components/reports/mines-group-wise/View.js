@@ -19,6 +19,16 @@ const TD = {
   textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
 };
 const LBL_TD = { ...TD, textAlign: 'left' };
+// Group / Mine names run bottom-to-top to keep the table narrow.
+const VERT_TD = {
+  ...LBL_TD, writingMode: 'vertical-rl', transform: 'rotate(180deg)',
+  textAlign: 'center', verticalAlign: 'middle', padding: '6px 3px',
+};
+
+// Despatch rows -> Rail / Road sub-rows + a Total row (Plan sits on Total only).
+const expandModes = (rows) => rows.flatMap((r) => (r.modes
+  ? [...r.modes.map((m) => ({ ...r, ...m })), { ...r, mode_name: 'Total' }]
+  : [r]));
 
 export default function MinesGroupWisePage() {
   const [fys, setFys] = useState([]);
@@ -123,28 +133,28 @@ export default function MinesGroupWisePage() {
             </thead>
             <tbody>
               {section.groups.map((g) => {
-                const groupRowSpan = g.mines.reduce((s, mn) => s + mn.rows.length + 1, 0);
-                let groupCellUsed = false;
+                const minesRows = g.mines.map((mn) => expandModes(mn.rows));
+                const groupRowSpan = minesRows.reduce((s, rows) => s + rows.length + 1, 0);
                 return (
                   <React.Fragment key={g.group_code}>
-                    {g.mines.map((mn) => {
-                      const mineRowSpan = mn.rows.length || 0;
+                    {g.mines.map((mn, mi) => {
+                      const rows = minesRows[mi];
                       return (
                         <React.Fragment key={mn.mine_code}>
-                          {mn.rows.map((row, ri) => (
-                            <tr key={`${mn.mine_code}-${ri}`}>
-                              {!groupCellUsed && (groupCellUsed = true) && (
-                                <td rowSpan={groupRowSpan} style={{ ...LBL_TD, fontWeight: 700, verticalAlign: 'top', background: '#f8fafc' }}>
+                          {rows.map((row, ri) => (
+                            <tr key={`${mn.mine_code}-${ri}`} style={row.mode_name === 'Total' ? { background: '#f8fafc' } : undefined}>
+                              {mi === 0 && ri === 0 && (
+                                <td rowSpan={groupRowSpan} style={{ ...VERT_TD, fontWeight: 700, background: '#f8fafc' }}>
                                   {g.group_name}
                                 </td>
                               )}
                               {ri === 0 && (
-                                <td rowSpan={mineRowSpan} style={{ ...LBL_TD, fontWeight: 600, verticalAlign: 'top' }}>
+                                <td rowSpan={rows.length + 1} style={{ ...VERT_TD, fontWeight: 600 }}>
                                   {mn.mine_name}
                                 </td>
                               )}
                               {labelCols.map((lc) => (
-                                <td key={lc.header} style={{ ...LBL_TD, color: '#6b7280' }}>{lc.get(row)}</td>
+                                <td key={lc.header} style={{ ...LBL_TD, color: '#6b7280', fontWeight: row.mode_name === 'Total' ? 600 : 400 }}>{lc.get(row)}</td>
                               ))}
                               {months.map((m) => (
                                 <React.Fragment key={m}>
@@ -157,16 +167,8 @@ export default function MinesGroupWisePage() {
                             </tr>
                           ))}
                           <tr style={{ background: '#f1f5f9' }}>
-                            {!groupCellUsed && (groupCellUsed = true) && (
-                              <td rowSpan={groupRowSpan} style={{ ...LBL_TD, fontWeight: 700, verticalAlign: 'top', background: '#f8fafc' }}>
-                                {g.group_name}
-                              </td>
-                            )}
-                            {mineRowSpan === 0 && (
-                              <td style={{ ...LBL_TD, fontWeight: 600 }}>{mn.mine_name}</td>
-                            )}
-                            <td colSpan={labelCols.length + (mineRowSpan === 0 ? 0 : 1)} style={{ ...LBL_TD, fontWeight: 700 }}>
-                              {mineRowSpan === 0 ? '— (no data)' : `${mn.mine_name} Total`}
+                            <td colSpan={labelCols.length} style={{ ...LBL_TD, fontWeight: 700 }}>
+                              Mine Total
                             </td>
                             {months.map((m) => (
                               <React.Fragment key={m}>
@@ -287,6 +289,7 @@ export default function MinesGroupWisePage() {
           {renderSection(data.despatch, data.months, [
             { header: 'Commodity', get: (r) => r.material_name },
             { header: 'Destination', get: (r) => r.end_use_name },
+            { header: 'Mode', get: (r) => r.mode_name },
           ], 'Despatch')}
 
           {renderSection(data.reported_production, data.months, [
@@ -297,13 +300,13 @@ export default function MinesGroupWisePage() {
 
       <div style={{ marginTop: 8, fontSize: 12, color: '#9ca3af' }}>
         Source: the same mine-level Iron Ore Mines Production &amp; Despatch entries as the &quot;Iron Ore Mines
-        (Month-wise)&quot; tab, reshaped mine/group-wise with months as columns. Despatch Actual sums Rail+Road
-        (this layout has no transport-mode split); Despatch Plan never had one. Reported Production = fresh
+        (Month-wise)&quot; tab, reshaped mine/group-wise with months as columns. Despatch shows Actual by
+        transport mode (Rail / Road) with a Total row; Despatch Plan has no mode split, so it is on the Total row only. Reported Production = fresh
         Lump+Fines production + whichever legacy despatch counts toward it (Pellets: any destination; Dump
         Fines: Captive+Sales; Tailings: Sales only) — the same figure as the &quot;Mines Production
         Performance&quot; tab, shown here FY month-wise instead of one month at a time. Values in &apos;000
-        tonnes (Tonnes view ×1000). Rows with no entry for a mine are omitted; a mine with no data anywhere
-        still shows its Total row. FY Total sums the months that have data.
+        tonnes (Tonnes view ×1000). Rows (and mines) that are blank or zero for Plan and Actual in every
+        month are omitted. FY Total sums the months that have data.
       </div>
     </ReportPage>
   );
