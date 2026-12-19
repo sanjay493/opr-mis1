@@ -10,6 +10,10 @@ rem
 rem Browsers only talk to port 80; the Next.js server proxies /api/* to the
 rem backend locally, so no firewall rule for port 8082 is needed.
 rem Rebuild the frontend after any code change with:  cd frontend && npm run build
+rem
+rem "start-production.bat hidden" starts both servers without windows, logging
+rem to backend\uvicorn_out.log and frontend\frontend_out.log. The automatic
+rem start at boot uses it - see install-autostart.ps1.
 
 cd /d "%~dp0"
 
@@ -60,6 +64,8 @@ if errorlevel 1 (
   echo   Run manually:  backend\venv\Scripts\python -m playwright install chromium
 )
 
+if /i "%~1"=="hidden" goto hidden
+
 echo Starting FastAPI backend on port 8082...
 start "MIS Backend (8082)" cmd /k "cd /d %~dp0backend && venv\Scripts\python.exe main.py"
 
@@ -70,3 +76,16 @@ echo.
 echo Both servers launching in separate windows.
 echo Open the app at:  http://10.135.5.15
 echo Close those windows (or Ctrl+C in them) to stop the servers.
+exit /b 0
+
+:hidden
+rem Output goes to a file here, where Python would otherwise use the Windows
+rem code page and fail on characters such as the rupee sign.
+set PYTHONIOENCODING=utf-8
+set PYTHONUNBUFFERED=1
+cd /d "%~dp0backend"
+start "" /b cmd /c "venv\Scripts\python.exe main.py > uvicorn_out.log 2>&1"
+cd /d "%~dp0frontend"
+set PORT=80
+start "" /b cmd /c "npm start > frontend_out.log 2>&1"
+exit /b 0
