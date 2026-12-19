@@ -1,8 +1,9 @@
 'use client';
 
 import RequireEditor from '@/components/RequireEditor';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { EntryPage, ContextBar, Field, Status, Section, SaveButton, cellClass, entryStyles as es } from '../EntryUI';
+import { dspHmToPcm } from '@/lib/dspHmToPcm';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -83,6 +84,10 @@ const FE_SINTER_KEY = 'tfe_in_sinter';
 // of Save, rather than storing a second, conflicting copy.
 const RAKE_KEY = 'avg_rake_detention_time';
 
+// DSP's HM Sent to PCM/Sand Pit/Dry Pit is the sum of two of its production
+// items, so it is filled in from them (month, and Apr..month for till month).
+const HM_PCM_KEY = 'hm_to_pcm_sandpit_drypit';
+
 // Count of param/unit keys whose current value differs from the value
 // last loaded/saved — drives both the changed-cell highlight and the
 // "Save (N changes)" button label, same convention as techno-manual/
@@ -130,6 +135,9 @@ function KeyParametersManualInner() {
   // { month, till } from the Rake Detention summary, or null when this
   // plant/month has no summary figures (row stays a manual fallback).
   const [rakeSummary, setRakeSummary] = useState(null);
+  // { month, till } DSP sum of ASP + PCM hot metal, or null (other plants).
+  const [hmAuto, setHmAuto] = useState(null);
+  const loadSeq = useRef(0);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState(null);
@@ -138,6 +146,7 @@ function KeyParametersManualInner() {
   const feUnits = FE_SINTER_UNITS[plant] || [];
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;   // a slower, older load must not fill another plant's form
     setLoading(true);
     setStatus(null);
     try {
@@ -152,8 +161,25 @@ function KeyParametersManualInner() {
         if (gm[key] != null) gm[key] = gm[key] / scale;
         if (gt[key] != null) gt[key] = gt[key] / scale;
       }
-      setGeneralMonth(gm);
-      setGeneralTill(gt);
+      let auto = null;
+      let autoError = null;
+      if (plant === 'DSP') {
+        try {
+          const [y, m] = reportMonth.split('-').map(Number);
+          const pr = await fetch(`${API_BASE_URL}/api/production-fy?fy_start=${m >= 4 ? y : y - 1}`);
+          if (!pr.ok) throw new Error(`HTTP ${pr.status}`);
+          auto = dspHmToPcm(await pr.json(), reportMonth);
+        } catch (err) {
+          autoError = `HM Sent to PCM/Sand Pit/Dry Pit could not be auto-filled: ${err.message}`;
+        }
+      }
+      if (seq !== loadSeq.current) return;
+      setHmAuto(auto);
+      if (autoError) setStatus({ type: 'error', text: autoError });
+      // Only the shown value is filled; the init copy stays as stored, so a
+      // difference counts as an unsaved change.
+      setGeneralMonth(auto?.month != null ? { ...gm, [HM_PCM_KEY]: auto.month } : gm);
+      setGeneralTill(auto?.till != null ? { ...gt, [HM_PCM_KEY]: auto.till } : gt);
       setInitGeneralMonth(gm);
       setInitGeneralTill(gt);
 
@@ -181,11 +207,11 @@ function KeyParametersManualInner() {
           if (month != null || till != null) rake = { month, till };
         }
       } catch { /* fallback to manual entry */ }
-      setRakeSummary(rake);
+      if (seq === loadSeq.current) setRakeSummary(rake);
     } catch (err) {
-      setStatus({ type: 'error', text: err.message });
+      if (seq === loadSeq.current) setStatus({ type: 'error', text: err.message });
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, [plant, reportMonth]);
 
@@ -304,7 +330,8 @@ function KeyParametersManualInner() {
         RLTIFR, and Sinter Fe (a correction/override for RSP, whose own techno upload already fills it each
         month; the only source for every other plant). Avg Rake Detention Time comes from the{' '}
         <a href="/data-entry/rake-detention">Rake Detention</a> summary and is shown read-only; it can be
-        entered here only for a month that has no rake detention summary.
+        entered here only for a month that has no rake detention summary. For DSP, HM Sent to PCM/Sand Pit/Dry Pit
+        is filled in as Hot Metal to ASP + Hot Metal to PCM from its production data; press Save to store it.
       </>}
     >
       <ContextBar actions={<>
@@ -340,7 +367,9 @@ function KeyParametersManualInner() {
           </thead>
           <tbody>
             {GENERAL_PARAMS.map((p, i) => (p.key === RAKE_KEY && rakeSummary) ? rakeSummaryRow(p.label, p.unit) : renderRow(
-              p.key, p.label, p.unit,
+              p.key,
+              p.key === HM_PCM_KEY && (hmAuto?.month != null || hmAuto?.till != null) ? `${p.label} (auto: HM to ASP + HM to PCM)` : p.label,
+              p.unit,
               generalMonth[p.key], generalTill[p.key],
               (e) => setGeneralMonth((v) => ({ ...v, [p.key]: e.target.value })),
               (e) => setGeneralTill((v) => ({ ...v, [p.key]: e.target.value })),
