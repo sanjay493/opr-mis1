@@ -4009,6 +4009,8 @@ PRODUCTION_ITEM_ORDER = [
     'Hot Metal',
     'Hot Metal to ASP',
     'Hot Metal to PCM',
+    'HM Sent to PCM/Sand Pit/Dry Pit',
+    'HM Sent to SMS',
     # 4. Crude steel (SMS / casters / ingot)
     'SMS-1',
     'SMS-1 CCM-1',
@@ -4996,6 +4998,26 @@ def _fill_sail_fs_plan(data: dict, months: list) -> None:
         fs["plan"].update(live)
 
 
+def _fill_hm_to_pcm(data: dict, pcm_rows) -> None:
+    """Add the Key Parameters manual entry 'HM Sent to PCM/Sand Pit/Dry Pit'
+    ('000 T) as an item row of each plant, plus 'HM Sent to SMS' = Hot Metal
+    minus that entry. The entry already includes HM sent to ASP (DSP), so ASP
+    is not subtracted again; a month with no entry stays blank. pcm_rows:
+    (plant, month, techno_json) of the "General" unit. Mutates `data` in place."""
+    for plant, month, techno_json in pcm_rows:
+        try:
+            value = float(json.loads(techno_json).get("month", {}).get("hm_to_pcm_sandpit_drypit"))
+        except (TypeError, ValueError):   # not entered / not a number
+            continue
+        entry = data.setdefault(plant, {}).setdefault(
+            "HM Sent to PCM/Sand Pit/Dry Pit", {"actual": {}, "plan": {}})
+        entry["actual"][month] = value
+        hm = data[plant].get("Hot Metal", {}).get("actual", {}).get(month)
+        if hm is not None:
+            sms = data[plant].setdefault("HM Sent to SMS", {"actual": {}, "plan": {}})
+            sms["actual"][month] = round(hm - value, 3)
+
+
 def _production_fy_data(fy_start: int) -> dict:
     """Month-wise production for a financial year: all plants, all items,
     actual and plan side by side. Shared by the JSON endpoint and the
@@ -5012,6 +5034,8 @@ def _production_fy_data(fy_start: int) -> dict:
             item = normalize_item_name(item, plant)
             entry = data.setdefault(plant, {}).setdefault(item, {"actual": {}, "plan": {}})
             entry[key][month] = value
+    _fill_hm_to_pcm(data, rt.unit_plants_months_rows(
+        cur, "General", ["BSP", "DSP", "RSP", "BSL", "ISP"], months))
     conn.close()
 
     # Finished Steel's SAIL row is a separately-stored snapshot that goes

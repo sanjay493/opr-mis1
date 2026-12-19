@@ -78,3 +78,26 @@ def test_no_sail_section_created_without_any_data():
     data = {"BSP": {"Oven Pushing (nos/day)": {"actual": {"2026-07": 780.0}, "plan": {}}}}
     main._fill_sail_sum_rows(data, ["2026-07"])
     assert "SAIL" not in data
+
+
+def test_hm_to_pcm_manual_entry_becomes_a_plant_item():
+    data = {}
+    main._fill_hm_to_pcm(data, [
+        ("BSP", "2026-04", '{"month": {"hm_to_pcm_sandpit_drypit": 5.195}}'),
+        ("BSP", "2026-05", '{"month": {"hm_to_pcm_sandpit_drypit": 0}}'),
+        ("BSP", "2026-06", '{"month": {"hm_to_pcm_sandpit_drypit": null}}'),
+        ("DSP", "2026-04", '{"month": {}}'),
+    ])
+    assert data == {"BSP": {"HM Sent to PCM/Sand Pit/Dry Pit": {
+        "actual": {"2026-04": 5.195, "2026-05": 0.0}, "plan": {}}}}
+
+
+def test_hm_to_sms_is_hot_metal_minus_pcm_entry():
+    data = _data("Hot Metal", {"DSP": {"2026-04": 159.581, "2026-05": 153.453}})
+    data["DSP"]["Hot Metal to ASP"] = {"actual": {"2026-04": 2.554}, "plan": {}}
+    main._fill_hm_to_pcm(data, [
+        ("DSP", "2026-04", '{"month": {"hm_to_pcm_sandpit_drypit": 4.89}}'),   # includes ASP
+        ("DSP", "2026-06", '{"month": {"hm_to_pcm_sandpit_drypit": 7.0}}'),    # no Hot Metal yet
+    ])
+    # May has Hot Metal but no entry: blank, not the full Hot Metal figure
+    assert data["DSP"]["HM Sent to SMS"]["actual"] == {"2026-04": 154.691}
