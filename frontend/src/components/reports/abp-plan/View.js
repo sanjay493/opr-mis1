@@ -138,6 +138,7 @@ function Editor({ version, fy, versions, canEdit, onDirty, onChanged, onGone }) 
   );
 
   const big = !!inputs.furnaces;
+  const fixed = version.facilities;     // plant data, not part of the plan
   const cards = [
     ['Hot Metal', r.hm], ['Crude Steel', r.cs, big && r.cs_hm_pct != null ? `${fmt(r.cs_hm_pct, 1)}% of Hot Metal` : ''],
     ...(big ? [['Finished Steel', r.finished], ['Semis surplus', r.surplus, r.surplus < -0.5 ? 'needed from other plants' : '']] : []),
@@ -217,15 +218,15 @@ function Editor({ version, fy, versions, canEdit, onDirty, onChanged, onGone }) 
         )}
         {big && (
           <>
-            <Section title="Blast furnaces" sub={`The year has ${r.days} days. A furnace down all year has ${r.days} CR days.`}>
+            <Section title="Blast furnaces" sub={`The year has ${r.days} days. A furnace down all year has ${r.days} CR days. W.V. is kept in Data Entry > Large BF Benchmarking, and capacity (installed) in Data Entry > Annual Capacity.`}>
               <Grid heads={['BF', 'W.V. (m³)', 'Capacity', 'CR days', 'S/d days', 'Available', 'T/m³/day', 'Production', 'tpd', 'Remarks']}>
                 {inputs.furnaces.map((f, i) => {
                   const c = r.furnaces[i];
                   return (
                     <tr key={f.unit}>
                       <td>{f.unit}</td>
-                      <td>{inp(['furnaces', i, 'wv'], `${f.unit} working volume`)}</td>
-                      <td>{inp(['furnaces', i, 'capacity'], `${f.unit} capacity`)}</td>
+                      <Out v={fixed.wv[f.unit] ?? 'not entered'} />
+                      <Out v={fixed.capacity[f.unit] ?? 'not entered'} />
                       <td>{inp(['furnaces', i, 'cr_days'], `${f.unit} CR days`, 56)}</td>
                       <td>{inp(['furnaces', i, 'sd_days'], `${f.unit} shutdown days`, 56)}</td>
                       <Out v={c.available} />
@@ -246,7 +247,7 @@ function Editor({ version, fy, versions, canEdit, onDirty, onChanged, onGone }) 
               </Grid>
             </Section>
 
-            <Section title="Steel melting shops" sub="Give the days with fewer converters and their heats per day; the rest of the year runs at the last rate.">
+            <Section title="Steel melting shops" sub="Give the days with fewer converters and their heats per day; the rest of the year runs at the last rate. Capacity (installed) is kept in Data Entry > Annual Capacity.">
               <Grid heads={['Shop', 'Capacity', 'Heat wt (T)', 'Converters, days and heats/day', 'Avg heats/day', 'Crude Steel', 'Remarks']}>
                 {inputs.shops.map((s, i) => {
                   const c = r.shops[i];
@@ -254,7 +255,7 @@ function Editor({ version, fy, versions, canEdit, onDirty, onChanged, onGone }) 
                   return (
                     <tr key={s.unit}>
                       <td>{s.unit}</td>
-                      <td>{inp(['shops', i, 'capacity'], `${s.unit} capacity`)}</td>
+                      <Out v={fixed.capacity[s.unit] ?? 'not entered'} />
                       <td>{inp(['shops', i, 'heat_weight'], `${s.unit} heat weight`)}</td>
                       <td style={{ whiteSpace: 'nowrap', lineHeight: 2.2 }}>
                         {s.lines.map((_, k) => (

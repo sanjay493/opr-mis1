@@ -20,6 +20,13 @@ def _post(tc, plant, item, cap, capacity_type=None):
     return tc.post("/api/capacity", json=body)
 
 
+def test_furnaces_and_shops_are_listed_where_the_plant_has_several():
+    assert {"item": "BF#8", "label": "BF-8"} in api.UNIT_ITEMS["BSP"]
+    assert {"item": "SMS-2", "label": "SMS-2"} in api.UNIT_ITEMS["BSL"]
+    assert api.UNIT_ITEMS["ISP"] == []          # its only furnace and shop are the plant's own entries
+    api._validate_plant_item("RSP", "BF#5")
+
+
 def test_mill_items_follow_the_mill_list():
     assert {"item": "PLATEMILL", "label": "PM"} in api.MILL_ITEMS["BSP"]
     assert {"item": "HSM-2 HR Coil (Sale)", "label": "HSM-2(Coils/Plts/shts)"} in api.MILL_ITEMS["RSP"]

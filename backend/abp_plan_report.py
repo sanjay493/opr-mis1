@@ -89,8 +89,21 @@ def _versions_note(fy, sel):
     out = [f"Versions used: {', '.join(used)}."] if used else []
     missing = [p for p in ap.LAYOUT if p not in sel]
     if missing:
-        out.append(f"No selected plan for FY {fy_label(fy)}: {', '.join(missing)}.")
+        out.append(f"No selected plan for FY {fy_label(fy)}, or a running furnace has no working volume: {', '.join(missing)}.")
     return out
+
+
+def _facilities(fy, kind):
+    """({plant: ap.facilities}, notes naming what the database lacks) for the
+    `kind` of unit shown ("furnaces" / "shops")."""
+    fac = {p: ap.facilities(p, fy) for p in ap.LAYOUT}
+    total = "Hot Metal" if kind == "furnaces" else "Total Crude Steel"
+    caps = [f"{p} {u}" for p, lay in ap.LAYOUT.items() for u in [*lay[kind], total] if fac[p]["capacity"][u] is None]
+    notes = [f"No installed capacity for {', '.join(caps)}: enter it in {ap.CAPACITY_PAGE}."] if caps else []
+    vols = [f"{p} {u}" for p, lay in ap.LAYOUT.items() for u in lay["furnaces"] if u not in fac[p]["wv"]]
+    if vols and kind == "furnaces":
+        notes.append(f"No working volume for {', '.join(vols)}: enter it in {ap.WV_PAGE}.")
+    return fac, notes
 
 
 # ── blast furnaces ───────────────────────────────────────────────────────────
@@ -132,6 +145,7 @@ def bf_report(fy):
     cur = fy - 1
     data, plants = _bf_data(cur)
     sel = ap.selected(fy)
+    fac, lacking = _facilities(fy, "furnaces")
     past = range(cur - N_PAST, cur)
     years = [y for y in sorted(data.months) if y < cur]
     keys = ("bf_productivity",)
@@ -150,17 +164,18 @@ def bf_report(fy):
     rows, shops = [], []
     for name, lay in ap.LAYOUT.items():
         p, got = plants[name], sel.get(name)
-        start = {f["unit"]: f for f in (got[0]["inputs"] if got else ap.STARTING[name][0][2])["furnaces"]}
+        typed = {f["unit"]: f for f in got[0]["inputs"]["furnaces"]} if got else {}
+        wv, cap = fac[name]["wv"], fac[name]["capacity"]
         calc = {f["unit"]: f for f in got[1]["furnaces"]} if got else {}
         for unit in lay["furnaces"]:
-            f, c = start[unit], calc.get(unit)
+            f, c = typed.get(unit), calc.get(unit)
             plan = [f["cr_days"], f["sd_days"], c["available"], f["productivity"] or None, c["production"], c["tpd"],
                     f["remarks"]] if c else [None] * 6 + [""]
-            rows.append(_row([name, unit, f["wv"], f["capacity"], *history(p, p.lines[unit]), *plan]))
+            rows.append(_row([name, unit, wv.get(unit), cap[unit], *history(p, p.lines[unit]), *plan]))
         res = got[1] if got else None
         plan = ([None, None, None, res["productivity"], res["hm"], res["hm_tpd"], "tpd on all days of the year"]
                 if res else [None] * 6 + [""])
-        shop = [name, "Shop", sum(f["wv"] for f in start.values()), sum(f["capacity"] for f in start.values()),
+        shop = [name, "Shop", _all_sum(wv.get(u) for u in lay["furnaces"]), cap["Hot Metal"],
                 *history(p, p.shop), *plan]
         shops.append(shop)
         if len(lay["furnaces"]) > 1:
@@ -170,7 +185,7 @@ def bf_report(fy):
     sail_months = [(_mon(m), _all_sum(p.shop.prod(m) for p in plants.values())) for m in _last3(data)]
     hm = _all_sum(s[n_hist + 4] for s in shops)
     res5 = [sel[p][1] for p in ap.LAYOUT if p in sel]
-    sail = (["SAIL", "5 plants", sum(s[2] for s in shops), sum(s[3] for s in shops)]
+    sail = (["SAIL", "5 plants", _all_sum(s[2] for s in shops), _all_sum(s[3] for s in shops)]
             + [sail_years.get(y) for y in past] + _best((_short(y), v) for y, v in sail_years.items()) + [None, ""]
             + _best(sail_months) + [None, ""]
             + [_sum(s[n_hist - 4] for s in shops), None, _sum(s[n_hist - 2] for s in shops), None]
@@ -190,7 +205,8 @@ def bf_report(fy):
     ]
     dec = [0] * (4 + N_PAST) + [0, 0, 2, 0, 0, 0, 2, 0] + [0, 2, 0, 2] + [0, 0, 0, 2, 0, 0, 0]
     return {"title": f"Blast Furnaces of SAIL: ABP {fy_label(fy)}", "file": f"ABP_BF_Plan_{fy_label(fy)}",
-            "landscape": True, "notes": _versions_note(fy, sel), "tables": [_table("", head, dec, rows, n_hist)]}
+            "landscape": True, "notes": [*_versions_note(fy, sel), *lacking],
+            "tables": [_table("", head, dec, rows, n_hist)]}
 
 
 # ── steel melting shops ──────────────────────────────────────────────────────
@@ -209,6 +225,7 @@ def _heat_weights(months):
 def sms_report(fy):
     cur = fy - 1
     sel = ap.selected(fy)
+    fac, lacking = _facilities(fy, "shops")
     years = range(cur - 9, cur + 1)
     months = {y: fy_months(y) for y in years}
     every = [m for y in years for m in months[y]]
@@ -227,24 +244,25 @@ def sms_report(fy):
     rows, totals = [], []
     for name, lay in ap.LAYOUT.items():
         got = sel.get(name)
-        start = {s["unit"]: s for s in (got[0]["inputs"] if got else ap.STARTING[name][0][2])["shops"]}
+        typed = {s["unit"]: s for s in got[0]["inputs"]["shops"]} if got else {}
+        cap = fac[name]["capacity"]
         calc = {s["unit"]: s for s in got[1]["shops"]} if got else {}
         for unit in lay["shops"]:
-            s, c, w = start[unit], calc.get(unit), weights[(name, unit)]
+            s, c, w = typed.get(unit), calc.get(unit), weights[(name, unit)]
             hist, abp, done, _ = history(name, SHOPS[(name, unit)][0])
             to_date = next((t for m, _, t in reversed(w) if t is not None and m in months[cur]), None)
             plan = [s["heat_weight"], c["heats_day"], c["production"],
                     ". ".join(x for x in (c["text"], s["remarks"]) if x)] if c else [None] * 3 + [""]
-            rows.append(_row([name, unit, s["capacity"], *hist, *_best((_mon(m), v) for m, v, _ in w),
+            rows.append(_row([name, unit, cap[unit], *hist, *_best((_mon(m), v) for m, v, _ in w),
                               abp, done, to_date, *plan]))
         hist, abp, done, full = history(name, ["Total Crude Steel"])
-        total = [name, "Total", sum(s["capacity"] for s in start.values()), *hist, None, "", abp, done, None,
+        total = [name, "Total", cap["Total Crude Steel"], *hist, None, "", abp, done, None,
                  None, None, got[1]["cs"] if got else None, ""]
         totals.append((total, full))
         if len(lay["shops"]) > 1:
             rows.append(_row(total, True))
     full = {y: _all_sum(f[y] for _, f in totals) for y in years if y < cur}
-    rows.append(_row(["SAIL", "5 plants", sum(t[2] for t, _ in totals), *[full[y] for y in range(cur - N_PAST, cur)],
+    rows.append(_row(["SAIL", "5 plants", _all_sum(t[2] for t, _ in totals), *[full[y] for y in range(cur - N_PAST, cur)],
                       *_best((_short(y), v) for y, v in full.items()), None, "", _sum(t[14] for t, _ in totals),
                       _sum(t[15] for t, _ in totals), None, None, None, _all_sum(t[19] for t, _ in totals), ""], True))
     head = [
@@ -256,7 +274,8 @@ def sms_report(fy):
     ]
     dec = [0] * (3 + N_PAST) + [0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0]
     return {"title": f"Steel Melting Shops of SAIL: ABP {fy_label(fy)}", "file": f"ABP_SMS_Plan_{fy_label(fy)}",
-            "landscape": True, "notes": _versions_note(fy, sel), "tables": [_table("", head, dec, rows, 17)]}
+            "landscape": True, "notes": [*_versions_note(fy, sel), *lacking],
+            "tables": [_table("", head, dec, rows, 17)]}
 
 
 # ── semis and coke balance ───────────────────────────────────────────────────
@@ -329,7 +348,7 @@ def limits(plant, fy):
 def calculate(plant, fy, inputs):
     """(clean inputs, result, checks); ValueError on a bad input."""
     clean = ap.validate(plant, fy, inputs)
-    res = ap.compute(plant, fy, clean)
+    res = ap.compute(plant, fy, clean, ap.working_volumes()[plant])
     return clean, res, ap.checks(plant, clean, res, limits(plant, fy))
 
 
@@ -342,7 +361,7 @@ def _summary(r):
 
 
 def version_report(row, inputs, r, warnings):
-    plant, fy = row["plant"], int(row["fy"][:4])
+    plant, wv = row["plant"], ap.working_volumes()[row["plant"]]
 
     def simple(title, heads, dec, rows):
         return _table(title, [[_h(x) for x in heads]], dec, [_row(list(c)) for c in rows])
@@ -351,7 +370,7 @@ def version_report(row, inputs, r, warnings):
         tables += [
             simple("Blast furnaces", ["BF", "W.V. (m³)", "CR days", "S/d days", "Avail. days", "T/m³/day", "Prod", "tpd",
                                       "Remarks"], [0, 0, 0, 0, 0, 3, 0, 0, 0],
-                   [(f["unit"], f["wv"], f["cr_days"], f["sd_days"], c["available"], f["productivity"], c["production"],
+                   [(f["unit"], wv.get(f["unit"]), f["cr_days"], f["sd_days"], c["available"], f["productivity"], c["production"],
                      c["tpd"], f["remarks"]) for f, c in zip(inputs["furnaces"], r["furnaces"])]),
             simple("Steel melting shops", ["Shop", "Heat wt (T)", "Heats/day", "Total", "Converter days", "Remarks"],
                    [0, 1, 1, 0, 0, 0], [(s["unit"], s["heat_weight"], c["heats_day"], c["production"], c["text"],

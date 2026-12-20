@@ -38,6 +38,7 @@ def db(monkeypatch):
     monkeypatch.setattr(bf_report.rt, "get_techno_plan", lambda plant, fy: plans.get(plant, {}))
     monkeypatch.setattr(bf_report.rt, "get_sail_techno_plan", lambda fy: {"data": {
         "Coke Rate": 400, "Nut Coke Rate": 16, "CDI Rate": 119, "BF Productivity": 2.24}})
+    monkeypatch.setattr(bf_report, "_working_volumes", lambda: {("BSP", "BF-8"): 3445.0})
     return bf_report.build(2026)
 
 
@@ -64,10 +65,12 @@ def test_column_layout_matches_the_format_sheet(db):
     assert ws.freeze_panes == "D8"
 
 
-def test_static_data_comes_from_the_json(db):
+def test_static_data_comes_from_the_json_and_volume_from_the_database(db):
     bf8 = _row(db, "BSP", "8")
     assert bf8["static"]["working_volume"] == 3445 and bf8["static"]["tuyeres"] == 36
     assert bf8["static"]["cast_houses"] == "Circular"
+    assert _row(db, "BSP", "7")["static"]["working_volume"] is None
+    assert all("working_volume" not in f for p in bf_report.load_config()["plants"] for f in p["furnaces"])
 
 
 def test_rows_hidden_on_the_format_appear_only_with_data(db):

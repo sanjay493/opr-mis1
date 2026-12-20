@@ -11,9 +11,11 @@ import abp_plan as ap
 import abp_plan_report as rep
 import api_abp_plan as api
 from app_actual_trend import fy_months
+from repo import capacity as rcap
 from repo import conn as rc
 from repo import misc as rmisc
 from repo import production as rp
+from scripts.v2 import seed_facility_data as facility
 
 
 def _n():
@@ -24,6 +26,7 @@ def _n():
 
 @pytest.fixture
 def client(mysql_db):
+    facility.seed(True, say=lambda _: None)
     app = FastAPI()
     app.include_router(api.router)
     return TestClient(app)
@@ -116,6 +119,46 @@ def test_sail_plan_is_blank_until_every_plant_has_one(client):
     assert r["tables"][0]["rows"][-1]["cells"][27] is None
     assert any("DSP" in n and "No selected plan" in n for n in r["notes"])
     assert client.get("/api/abp-plan/report/balance?fy=2027").json()["tables"][0]["rows"][-1]["cells"][11] is None
+
+
+def _cap(plant, item, value, month="2000-04"):
+    rcap.save_capacity_entry_of_type("installed", plant, item, month, value, "", "t")
+
+
+def test_volume_and_capacity_come_from_the_database(client):
+    _seed_all(client)
+    _cap("BSL", "Hot Metal", 5200)
+    _cap("BSL", "BF#1", 1111, "2027-04")        # in effect from the plan year
+    def rows(kind):
+        rep_ = client.get(f"/api/abp-plan/report/{kind}?fy=2027").json()
+        return {tuple(r["cells"][:2]): r["cells"] for r in rep_["tables"][0]["rows"]}, rep_["notes"]
+    bf, notes = rows("bf")
+    assert bf["BSP", "BF-7"][2:4] == [2105, 1575] and bf["BSL", "BF-1"][3] == 1111
+    assert bf["BSL", "Shop"][3] == 5200                     # the plant's entry, not the furnaces' sum
+    assert bf["ISP", "BF-5"][3] is None and bf["SAIL", "5 plants"][3] is None
+    assert any("No installed capacity" in n and "ISP BF-5" in n for n in notes)
+    assert rows("sms")[0]["RSP", "SMS-2"][2] == 3300
+    with rc.tx() as cur:
+        rmisc.upsert_bf_sail_meta(cur, "BSP", "BF-8", None, "2026-12-20T00:00:00+00:00")
+    bf, notes = rows("bf")
+    assert bf["BSP", "BF-8"][27] is None and bf["SAIL", "5 plants"][27] is None     # never understated
+    assert any("No working volume for BSP BF-8" in n for n in notes)
+    vid = next(r["id"] for r in rmisc.abp_plan_rows("2027-28") if r["plant"] == "BSP")
+    res = client.get(f"/api/abp-plan/version/{vid}")
+    assert res.status_code == 400 and "working volume" in res.json()["detail"]
+
+
+def test_the_facility_script_keeps_values_and_strips_old_copies(client):
+    said = []
+    facility.seed(True, say=said.append)
+    assert said == []                                       # a second run adds nothing
+    vid = _new(client, "ISP")
+    row = rmisc.abp_plan_row(vid)
+    old = json.loads(row["inputs"])
+    old["furnaces"][0].update(wv=9, capacity=9)
+    assert rmisc.save_abp_plan(vid, row["name"], row["note"], json.dumps(old), row["updated_at"], "u")
+    facility.strip_versions(True, say=said.append)
+    assert len(said) == 1 and "wv" not in json.loads(rmisc.abp_plan_row(vid)["inputs"])["furnaces"][0]
 
 
 def test_furnace_year_needs_full_months_or_furnaces_that_add_up(mysql_db):

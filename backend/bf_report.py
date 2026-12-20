@@ -3,8 +3,9 @@
 A2:JU35, without the Pellet (Kg/THM) block): each furnace with its plant's shop
 row and a SAIL row, across eleven parameter sections. A section runs: past FYs, APP, the 12 months, Cum.
 
-Static furnace data (working volume, tuyeres, CHSGP, ...) is in
-bf_report_config.json. Everything else comes from the database:
+Static furnace data (tuyeres, CHSGP, ...) is in bf_report_config.json, except
+the working volume. Everything else comes from the database:
+  W/V       bf_benchmark_sail_meta (Data Entry > Large BF Benchmarking)
   months    techno_upload / techno_value 'month'; production from
             production_monthly actual (a shop is its plant's Hot Metal)
   Cum, FYs  the latest 'till_month' value of that FY, else the monthly values
@@ -28,6 +29,8 @@ import app_actual_trend as trend
 import techno_cumulative as tc
 import techno_period as tp
 from page_techno import BF_SAIL_SPECS
+from repo import conn as rc
+from repo import misc as rmisc
 from repo import production as rp
 from repo import techno as rt
 
@@ -62,6 +65,11 @@ _MON = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "N
 def load_config():
     with open(_CONFIG_PATH, encoding="utf-8") as f:
         return json.load(f)
+
+
+def _working_volumes():
+    with rc.cursor() as cur:
+        return {(p, u): v for p, u, v in rmisc.bf_sail_working_volume_rows(cur)}
 
 
 def _num(v):
@@ -311,6 +319,7 @@ def _has_data(sections, sec_cols):
 def build(fy_start):
     cfg = load_config()
     data = _Data(cfg, fy_start)
+    volumes = _working_volumes()
     months = data.months[fy_start]
     sec_cols = {s[0]: columns(fy_start, s[2]) for s in SECTIONS}
     rows, plant_lines = [], []
@@ -321,7 +330,8 @@ def build(fy_start):
             sections = _line_cells(line, months, fy_start, sec_cols)
             if f["show"] or _has_data(sections, sec_cols):
                 plant_rows.append({"id": f"{p['plant']}:{f['unit']}", "kind": "furnace", "plant": p["plant"], "bf": f["bf"],
-                                   "static": {k: f.get(k) for k in _STATIC_FIELDS},
+                                   "static": {**{k: f.get(k) for k in _STATIC_FIELDS},
+                                              "working_volume": volumes.get((p["plant"], f["unit"]))},
                                    "aux_fuel": f.get("aux_fuel"), "sections": sections})
         if p["shop_unit"]:
             shop = _Line(data, p["plant"], p["shop_unit"], [p["plan_item"]], furnaces=lines)

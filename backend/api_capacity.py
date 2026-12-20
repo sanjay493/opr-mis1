@@ -5,7 +5,7 @@ mid-FY change history (commissioning/decommissioning). Type 'operating'
 to compute the "Capacity" column and CU% (Capacity Utilisation %) on the
 Plant Wise Performance of Main Items page, by the Parliament Annexure-II
 page and Production Loss; type 'installed' (design capacity) by the ABP
-Production Projection, ABP Mills and Mills Performance reports.
+Production Projection, ABP Mills, Mills Performance, BF Plan and SMS Plan reports.
 
 Endpoints:
   GET    /api/capacity            – list entries, filtered by plant/item
@@ -21,6 +21,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from abp_mills import MILLS
+from abp_plan import LAYOUT, capacity_items
 from repo import capacity as rcap
 
 router = APIRouter(prefix="/api/capacity", tags=["capacity"])
@@ -40,6 +41,9 @@ CAPACITY_TYPES = ["operating", "installed"]
 # its first DB item. {plant: [{"item", "label"}]}
 MILL_ITEMS = {plant: [{"item": items[0], "label": label} for label, items in mills if items]
               for plant, (_, mills) in MILLS.items()}
+# Each furnace and steel shop of a plant with more than one: {plant: [{"item", "label"}]}
+UNIT_ITEMS = {plant: [{"item": item, "label": unit} for unit, item in capacity_items(plant).items()
+                      if item not in CAPACITY_ITEMS] for plant in LAYOUT}
 
 
 def _validate_month(effective_month: str):
@@ -58,9 +62,9 @@ def _validate_type(capacity_type: str):
 def _validate_plant_item(plant: str, item: str):
     if plant not in CAPACITY_PLANTS:
         raise HTTPException(400, f"plant must be one of {CAPACITY_PLANTS}")
-    mills = [m["item"] for m in MILL_ITEMS.get(plant, [])]
-    if item not in CAPACITY_ITEMS and item not in mills:
-        raise HTTPException(400, f"item must be one of {CAPACITY_ITEMS + mills} for {plant}")
+    own = [m["item"] for m in UNIT_ITEMS.get(plant, []) + MILL_ITEMS.get(plant, [])]
+    if item not in CAPACITY_ITEMS and item not in own:
+        raise HTTPException(400, f"item must be one of {CAPACITY_ITEMS + own} for {plant}")
 
 
 class CapacityCreate(BaseModel):
@@ -98,7 +102,7 @@ def _editor_email(request: Request) -> str:
 @router.get("")
 async def list_capacity(plant: Optional[str] = Query(None), item: Optional[str] = Query(None)):
     rows = rcap.list_capacity_entries(plant=plant, item=item)
-    return {"rows": rows, "items": CAPACITY_ITEMS, "plants": CAPACITY_PLANTS, "mill_items": MILL_ITEMS,
+    return {"rows": rows, "items": CAPACITY_ITEMS, "plants": CAPACITY_PLANTS, "mill_items": MILL_ITEMS, "unit_items": UNIT_ITEMS,
             "types": CAPACITY_TYPES}
 
 

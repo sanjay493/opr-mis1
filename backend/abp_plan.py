@@ -2,7 +2,8 @@
 workbook "ABP 27-28 R-1.xlsx": the typed inputs of a version (table
 abp_plan_version, one JSON object) and everything calculated from them.
 
-Quantities '000 T, D = calendar days of the FY:
+Quantities '000 T, D = calendar days of the FY; W.V. (working volume) and the
+capacities are not plan inputs but fixed plant data, read by facilities():
   furnace  available = D - CR - shutdown; production = W.V. x productivity x available
   shop     heats = sum(days x heats/day), the days no line covers at rest_rate
   mill     cast steel needed = plan / rolling yield / caster yield
@@ -15,8 +16,10 @@ import copy
 import json
 import math
 
-from app_actual_trend import fy_label
+from app_actual_trend import fy_label, fy_months
+from repo import conn as rc
 from repo import misc as rmisc
+from repo.capacity import get_installed_capacity
 
 # mills: (label as on the Mills tab, semis type it rolls | 'coil' | None, counts in Finished Steel)
 # balance: the semis type that takes the rest of Crude Steel.
@@ -47,6 +50,37 @@ RSP_SALE = "HSM-2(Coils/Plts/shts)"
 OLD_NOTE = "Repair days, yields and remarks are from the workbook's 26-27 sheet: revise for this FY."
 
 
+WV_PAGE, CAPACITY_PAGE = "Data Entry > Large BF Benchmarking", "Data Entry > Annual Capacity"
+
+
+def capacity_items(plant):
+    """{furnace or shop: its item_capacity item}. An only furnace or shop is the plant."""
+    lay = LAYOUT[plant]
+    return {**{u: u.replace("-", "#") if len(lay["furnaces"]) > 1 else "Hot Metal" for u in lay["furnaces"]},
+            **{u: u if len(lay["shops"]) > 1 else "Total Crude Steel" for u in lay["shops"]}}
+
+
+def working_volumes():
+    """{plant: {furnace: m3}} of the furnaces that have one stored."""
+    out = {p: {} for p in PLANTS}
+    with rc.cursor() as cur:
+        for plant, unit, wv in rmisc.bf_sail_working_volume_rows(cur):
+            if wv and plant in out:
+                out[plant][unit] = wv
+    return out
+
+
+def facilities(plant, fy):
+    """{"wv": {furnace: m3}, "capacity": {furnace, shop, "Hot Metal", "Total
+    Crude Steel": installed '000 T/yr or None}} at the FY's last month."""
+    if plant in SMALL:
+        return {"wv": {}, "capacity": {}}
+    items = {**capacity_items(plant), **{i: i for i in ("Hot Metal", "Total Crude Steel")}}
+    month = fy_months(fy)[-1]
+    return {"wv": working_volumes()[plant],
+            "capacity": {k: get_installed_capacity(plant, i, month) for k, i in items.items()}}
+
+
 def fy_days(fy):
     return 366 if (fy + 1) % 4 == 0 and ((fy + 1) % 100 or (fy + 1) % 400 == 0) else 365
 
@@ -56,13 +90,12 @@ def fy_days(fy):
 _ALL = "all"      # CR days of a furnace that is down the whole FY
 
 
-def _bf(unit, wv, capacity, cr, sd, productivity, remarks=""):
-    return {"unit": unit, "wv": wv, "capacity": capacity, "cr_days": cr, "sd_days": sd,
-            "productivity": productivity, "remarks": remarks}
+def _bf(unit, cr, sd, productivity, remarks=""):
+    return {"unit": unit, "cr_days": cr, "sd_days": sd, "productivity": productivity, "remarks": remarks}
 
 
-def _shop(unit, capacity, heat_weight, rest_rate, lines=(), rest_conv="", nil_days=0, remarks=""):
-    return {"unit": unit, "capacity": capacity, "heat_weight": heat_weight, "nil_days": nil_days,
+def _shop(unit, heat_weight, rest_rate, lines=(), rest_conv="", nil_days=0, remarks=""):
+    return {"unit": unit, "heat_weight": heat_weight, "nil_days": nil_days,
             "lines": [{"conv": c, "days": d, "rate": r} for c, d, r in lines],
             "rest_conv": rest_conv, "rest_rate": rest_rate, "remarks": remarks}
 
@@ -89,12 +122,12 @@ def _rsp(furnaces, shops, coke):
 
 STARTING = {
     "BSP": [("Workbook R-1", "", {
-        "furnaces": [_bf("BF-4", 1491, 945, 4, 11, 1.94), _bf("BF-5", 1491, 945, _ALL, 0, 0, "Under repair w.e.f. 6.1.25"),
-                     _bf("BF-6", 1491, 945, 3, 11, 1.94), _bf("BF-7", 2105, 1575, 6, 11, 2.18),
-                     _bf("BF-8", 3445, 2810, 13, 10, 2.55, "CR planned twice for axial cyclone jobs")],
-        "shops": [_shop("SMS-2", 3000, 120, 61.4, [("2 conv.", 77, 52)], "3 conv.",
+        "furnaces": [_bf("BF-4", 4, 11, 1.94), _bf("BF-5", _ALL, 0, 0, "Under repair w.e.f. 6.1.25"),
+                     _bf("BF-6", 3, 11, 1.94), _bf("BF-7", 6, 11, 2.18),
+                     _bf("BF-8", 13, 10, 2.55, "CR planned twice for axial cyclone jobs")],
+        "shops": [_shop("SMS-2", 120, 61.4, [("2 conv.", 77, 52)], "3 conv.",
                         remarks="55 days relining for conv. A; M/c-3 CR for 35 days"),
-                  _shop("SMS-3", 3747, 168, 64.9, [("2 conv.", 39, 52)], "3 conv.",
+                  _shop("SMS-3", 168, 64.9, [("2 conv.", 39, 52)], "3 conv.",
                         remarks="Single relining/conv./year: 17 days conv. 1, 11 days conv. 2 and 3")],
         "mills": _mills(("WRM", 550, 95), ("MM", 750, 98), ("PM", 1400, 91.5), ("BRM", 1100, 96.8),
                         ("RSM", 610, 91), ("URM", 1200, 92.5)),
@@ -105,10 +138,10 @@ STARTING = {
         "coke": _coke(9.5, 412, ("All batteries", 16.501, 750, 67.5)),
     })],
     "DSP": [("Workbook R-1", OLD_NOTE, {
-        "furnaces": [_bf("BF-2", 1204, 770, 45, 8, 2, "Cat-II repair (45 days)"),
-                     _bf("BF-3", 1204, 805, 14, 8, 1.8, "Shot creting planned twice (7 days each)"),
-                     _bf("BF-4", 1539, 825, 7, 8, 1.923)],
-        "shops": [_shop("SMS", 2273, 120.5, 53.7,
+        "furnaces": [_bf("BF-2", 45, 8, 2, "Cat-II repair (45 days)"),
+                     _bf("BF-3", 14, 8, 1.8, "Shot creting planned twice (7 days each)"),
+                     _bf("BF-4", 7, 8, 1.923)],
+        "shops": [_shop("SMS", 120.5, 53.7,
                         remarks="Conv. 1 relining 7 days in Jul; conv. 2 relining, stack and hood change 18 days in Apr; "
                                 "conv. 3 relining 7 days in May")],
         "mills": _mills(("MM", 450, 95.9), ("SM(150)", 0, 90), ("MSM", 1000, 93), ("WAP", 32, 54.8)),
@@ -119,34 +152,34 @@ STARTING = {
     })],
     "RSP": [
         ("2 BF", OLD_NOTE, _rsp(
-            [_bf("BF-1", 1491, 1015, 7, 8, 2.36, "CR for shot creting for 4 days (3 days revival)"),
-             _bf("BF-4", 1448, 712, _ALL, 0, 0, "Not in operation"),
-             _bf("BF-5", 3470, 2773, 7, 8, 2.88, "CR for shot creting for 4 days (3 days revival)")],
-            [_shop("SMS-1", 500, 68, 9, rest_conv="1 conv.", nil_days=27,
+            [_bf("BF-1", 7, 8, 2.36, "CR for shot creting for 4 days (3 days revival)"),
+             _bf("BF-4", _ALL, 0, 0, "Not in operation"),
+             _bf("BF-5", 7, 8, 2.88, "CR for shot creting for 4 days (3 days revival)")],
+            [_shop("SMS-1", 68, 9, rest_conv="1 conv.", nil_days=27,
                    remarks="Conv. P: 15 + 12 days for 2 relinings and movable hood change"),
-             _shop("SMS-2", 3300, 158, 78, [("2 conv.", 45, 54)], "3 conv.",
+             _shop("SMS-2", 158, 78, [("2 conv.", 45, 54)], "3 conv.",
                    remarks="Conv. A, B, C: 15 days each for relining and allied jobs")],
             _coke(14, 373, ("COB 1-5", 15.9, 345.9, 68.5), ("COB-6", 30.26, 90, 66.8)))),
         ("3 BF", OLD_NOTE, _rsp(
-            [_bf("BF-1", 1491, 1015, 7, 8, 2, "CR for shot creting for 4 days (3 days revival)"),
-             _bf("BF-4", 1448, 712, 91, 6, 1.6, "Workbook assumes operation from July"),
-             _bf("BF-5", 3470, 2773, 7, 8, 2.87, "CR for shot creting for 4 days (3 days revival)")],
-            [_shop("SMS-1", 500, 68, 20.4, [("1 conv.", 36, 17)], "2 conv.",
+            [_bf("BF-1", 7, 8, 2, "CR for shot creting for 4 days (3 days revival)"),
+             _bf("BF-4", 91, 6, 1.6, "Workbook assumes operation from July"),
+             _bf("BF-5", 7, 8, 2.87, "CR for shot creting for 4 days (3 days revival)")],
+            [_shop("SMS-1", 68, 20.4, [("1 conv.", 36, 17)], "2 conv.",
                    remarks="Conv. P, Q: 9 days each for relining and movable hood change; conv. Q: 18 days 2nd relining "
                            "and shell change"),
-             _shop("SMS-2", 3300, 158, 79.5, [("2 conv.", 36, 54)], "3 conv.",
+             _shop("SMS-2", 158, 79.5, [("2 conv.", 36, 54)], "3 conv.",
                    remarks="Conv. A, B, C: relining and allied jobs")],
             _coke(14, 400, ("COB 1-5 and 6, equivalent", 15.9, 519.6, 68.6)))),
     ],
     "BSL": [("Workbook R-1", OLD_NOTE, {
-        "furnaces": [_bf("BF-1", 1758, 1050, 5, 8, 2.1, "Shot creting for 5 days"),
-                     _bf("BF-2", 2250, 1570, 11, 7, 2.1, "Stove 2.3 connection 6 days; stove 2.2 disconnection and "
+        "furnaces": [_bf("BF-1", 5, 8, 2.1, "Shot creting for 5 days"),
+                     _bf("BF-2", 11, 7, 2.1, "Stove 2.3 connection 6 days; stove 2.2 disconnection and "
                                                          "shot creting 5 days"),
-                     _bf("BF-3", 1758, 1050, 15, 8, 2.15, "Blow in"), _bf("BF-4", 1758, 1050, 5, 8, 2.05),
-                     _bf("BF-5", 1758, 1050, _ALL, 0, 0, "Blow down")],
-        "shops": [_shop("SMS-1", 1260, 120, 30, [("1 conv.", 45, 22)], "2 conv.",
+                     _bf("BF-3", 15, 8, 2.15, "Blow in"), _bf("BF-4", 5, 8, 2.05),
+                     _bf("BF-5", _ALL, 0, 0, "Blow down")],
+        "shops": [_shop("SMS-1", 120, 30, [("1 conv.", 45, 22)], "2 conv.",
                         remarks="Conv. D CR twice (15 days each); conv. E CR (15 days)"),
-                  _shop("SMS-2", 3750, 285, 40, [("1 conv.", 45, 27.3)], "2 conv.",
+                  _shop("SMS-2", 285, 40, [("1 conv.", 45, 27.3)], "2 conv.",
                         remarks="Conv. 2: 12 days relining with hood/skirt change; conv. 1: 33 days relining with "
                                 "throat change and secondary emission control project")],
         "mills": _mills(("HSM", 4600, 97), ("CRM-1&2", 660, 90), ("CRM-3", 1000, 93)),
@@ -156,8 +189,8 @@ STARTING = {
     })],
     "ISP": [("Workbook R-1", OLD_NOTE + " Heats/day is the workbook's 52.5 for the whole year; its converter-day "
                              "table gave only 80% of Hot Metal and was not used.", {
-        "furnaces": [_bf("BF-5", 3551, 2700, 14, 10, 2.642, "4th stove connection (10+4 days) during Apr-May")],
-        "shops": [_shop("SMS", 2500, 157, 52.5)],
+        "furnaces": [_bf("BF-5", 14, 10, 2.642, "4th stove connection (10+4 days) during Apr-May")],
+        "shops": [_shop("SMS", 157, 52.5)],
         "mills": _mills(("WRM", 550, 96), ("Bar Mill", 950, 96.5), ("USM", 850, 94.75)),
         "semis": {"billet": {"yield": 100, "planned": None}, "bloom": {"yield": 100, "planned": 900}},
         "ingot": 0, "hm_to_asp": 0,
@@ -233,9 +266,7 @@ def validate(plant, fy, inputs):
     furnaces = []
     for f in _by_key(inputs.get("furnaces"), "unit", lay["furnaces"], "Blast furnaces"):
         u = f["unit"]
-        row = {"unit": u, "wv": _num(f, "wv", f"{u} working volume", above=True),
-               "capacity": _num(f, "capacity", f"{u} capacity"),
-               "cr_days": _num(f, "cr_days", f"{u} CR days", hi=days),
+        row = {"unit": u, "cr_days": _num(f, "cr_days", f"{u} CR days", hi=days),
                "sd_days": _num(f, "sd_days", f"{u} shutdown days", hi=days),
                "productivity": _num(f, "productivity", f"{u} productivity", hi=10), "remarks": _text(f, "remarks")}
         if row["cr_days"] + row["sd_days"] > days:
@@ -249,7 +280,7 @@ def validate(plant, fy, inputs):
             raise ValueError(f"{u}: at most 10 converter lines")
         lines = [{"conv": _text(x, "conv", 40), "days": _num(x, "days", f"{u} converter days", hi=days),
                   "rate": _num(x, "rate", f"{u} heats/day", hi=500)} for x in raw]
-        row = {"unit": u, "capacity": _num(s, "capacity", f"{u} capacity"),
+        row = {"unit": u,
                "heat_weight": _num(s, "heat_weight", f"{u} heat weight", hi=1000, above=True),
                "nil_days": _num(s, "nil_days", f"{u} nil-production days", hi=days), "lines": lines,
                "rest_conv": _text(s, "rest_conv", 40), "rest_rate": _num(s, "rest_rate", f"{u} heats/day", hi=500),
@@ -312,9 +343,10 @@ def _shop_text(s, rest_days):
     return "Heats/day: " + "; ".join(parts)
 
 
-def compute(plant, fy, inputs, days=None):
-    """Everything calculated from validated inputs. `days` overrides the FY's
-    (tests against the workbook, which takes 365)."""
+def compute(plant, fy, inputs, wv, days=None):
+    """Everything calculated from validated inputs and the plant's working
+    volumes {furnace: m3}; ValueError when a furnace planned to run has none.
+    `days` overrides the FY's (tests against the workbook, which takes 365)."""
     days = days or fy_days(fy)
     if plant in SMALL:
         return {"days": days, **{k: inputs[k] for k in ("hm", "cs", "saleable")}, "finished": None, "mills": []}
@@ -323,10 +355,14 @@ def compute(plant, fy, inputs, days=None):
     furnaces, volume_days = [], 0
     for f in inputs["furnaces"]:
         avail = max(0, days - f["cr_days"] - f["sd_days"])
-        prod = f["wv"] * f["productivity"] * avail / 1000
+        runs = avail and f["productivity"]
+        volume = wv.get(f["unit"]) or 0
+        if runs and not volume:
+            raise ValueError(f"{plant} {f['unit']} has no working volume: enter it in {WV_PAGE}")
+        prod = volume * f["productivity"] * avail / 1000
         furnaces.append({"unit": f["unit"], "available": avail, "production": prod, "tpd": _div(prod * 1000, avail)})
         # a furnace planned at no productivity is not working, whatever its days
-        volume_days += f["wv"] * avail if f["productivity"] else 0
+        volume_days += volume * avail if runs else 0
     hm = sum(f["production"] for f in furnaces)
 
     shops = []
@@ -417,12 +453,16 @@ def checks(plant, inputs, res, limits):
 
 
 def selected(fy):
-    """{plant: (version row, result)} of the FY's selected versions."""
-    out = {}
+    """{plant: (version row, result)} of the FY's selected versions. A plan
+    that needs a missing working volume is left out, not understated."""
+    out, wv = {}, working_volumes()
     for row in rmisc.abp_plan_rows(fy_label(fy)):
         if row["is_selected"] and row["plant"] in PLANTS:
             inputs = json.loads(row["inputs"])
-            out[row["plant"]] = ({**row, "inputs": inputs}, compute(row["plant"], fy, inputs))
+            try:
+                out[row["plant"]] = ({**row, "inputs": inputs}, compute(row["plant"], fy, inputs, wv[row["plant"]]))
+            except ValueError:
+                continue
     return out
 
 

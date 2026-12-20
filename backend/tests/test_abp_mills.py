@@ -216,7 +216,8 @@ def test_html_prints_figures_at_the_chosen_decimals(fake):
 
 def test_next_fys_plan_is_the_last_column(monkeypatch, fake):
     import abp_plan as ap
-    plans = {p: ap.compute(p, 2027, ap.starting_versions(p, 2027)[0][2]) for p in FIVE}
+    from scripts.v2.seed_facility_data import WORKING_VOLUME
+    plans = {p: ap.compute(p, 2027, ap.starting_versions(p, 2027)[0][2], WORKING_VOLUME[p]) for p in FIVE}
     monkeypatch.setattr(t.abp_plan, "plan_results", lambda fy: plans if fy == 2027 else {})
     rep = t.build(2026)
     assert _row(rep, "BSP", "PM")["plan"] == 1400

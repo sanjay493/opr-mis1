@@ -11,7 +11,8 @@ const PLANTS = ['BSP', 'DSP', 'RSP', 'BSL', 'ISP', 'ASP', 'SSP', 'VISL'];
 
 // { value: db_item, label } — kept in sync with backend api_capacity.py's
 // CAPACITY_ITEMS / page4.py's PAGE4_ITEMS `has_capacity` flags. Each plant's
-// mills come from the API (mill_items, from abp_mills.py's mill list).
+// furnaces, steel shops (unit_items, abp_plan.py's layout) and mills
+// (mill_items, abp_mills.py's mill list) come from the API as one list.
 const ITEMS = [
   { value: 'Hot Metal', label: 'Hot Metal' },
   { value: 'Total Crude Steel', label: 'Crude Steel' },
@@ -61,7 +62,7 @@ function emptyDraft(defaults = {}) {
   };
 }
 
-// The plant's mills as { value, label } options.
+// The plant's furnaces, steel shops and mills as { value, label } options.
 const millOptions = (millItems, plant) =>
   (millItems[plant] || []).map(m => ({ value: m.item, label: `${m.label} (${m.item})` }));
 
@@ -74,7 +75,7 @@ function ItemOptions({ mills }) {
     <>
       {ITEMS.map(it => <option key={it.value} value={it.value}>{it.label}</option>)}
       {mills.length > 0 && (
-        <optgroup label="Mills">
+        <optgroup label="Furnaces, steel shops and mills">
           {mills.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
         </optgroup>
       )}
@@ -84,7 +85,7 @@ function ItemOptions({ mills }) {
 
 function EntryFields({ draft, setDraft, millItems }) {
   const setPlant = plant => setDraft(d => {
-    // a mill item belongs to one plant: fall back to the first main item
+    // a unit or mill item belongs to one plant: fall back to the first main item
     const ok = ITEMS.some(it => it.value === d.item) || millOptions(millItems, plant).some(m => m.value === d.item);
     return { ...d, plant, item: ok ? d.item : ITEMS[0].value };
   });
@@ -282,7 +283,9 @@ function AnnualCapacityDataEntryPageInner() {
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
       setRows(data.rows || []);
-      setMillItems(data.mill_items || {});
+      const units = data.unit_items || {}, mills = data.mill_items || {};
+      setMillItems(Object.fromEntries([...new Set([...Object.keys(units), ...Object.keys(mills)])]
+        .map(p => [p, [...(units[p] || []), ...(mills[p] || [])]])));
     } catch (err) {
       setStatus({ type: 'error', text: `Load failed: ${err.message}` });
     } finally {
@@ -319,7 +322,7 @@ function AnnualCapacityDataEntryPageInner() {
             Annual capacity ('000 T/yr) per plant/item, of two types. <strong>Operating</strong> (rated)
             capacity computes the Capacity and CU% (Capacity Utilisation %) columns on the Plant Wise
             Performance of Main Items page and the Parliament Annexure-II. <strong>Installed</strong> (design)
-            capacity feeds the ABP Production Projection, ABP Mills and Mills Performance reports; it changes
+            capacity feeds the ABP Production Projection, ABP Mills, Mills Performance, BF Plan and SMS Plan reports; it changes
             when facilities are upgraded or removed (0 = shut down). A report shows blank where its type has
             no entry. By default, one entry
             (dated to FY-start) covers the whole FY — add another entry with a later Effective Month only

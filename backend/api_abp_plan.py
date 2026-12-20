@@ -106,7 +106,8 @@ def version(version_id: int):
     row, inputs = _load(version_id)
     _, res, warnings = _calc(row["plant"], int(row["fy"][:4]), inputs)
     layout = ap.LAYOUT.get(row["plant"])
-    return {**row, "result": res, "checks": warnings, "balance": layout["balance"] if layout else None}
+    return {**row, "result": res, "checks": warnings, "facilities": ap.facilities(row["plant"], int(row["fy"][:4])),
+            "balance": layout["balance"] if layout else None}
 
 
 @router.post("/calculate")
@@ -181,7 +182,8 @@ def compare(a: int = Query(...), b: int = Query(...)):
     pair = []
     for version_id in (a, b):
         row, inputs = _load(version_id)
-        pair.append((row, inputs, ap.compute(row["plant"], int(row["fy"][:4]), inputs)))
+        clean, res, _ = _calc(row["plant"], int(row["fy"][:4]), inputs)
+        pair.append((row, clean, res))
     if pair[0][0]["plant"] != pair[1][0]["plant"]:
         raise HTTPException(400, "Compare two versions of the same plant")
     return rep.compare_report(*pair)

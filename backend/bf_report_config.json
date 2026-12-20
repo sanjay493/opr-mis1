@@ -1,5 +1,5 @@
 {
-  "_note": "Static blast furnace data for the BF Parameters report (bf_report.py), from the format sheet 'BF Report.xlsx'. Edits apply on the next load. A furnace with show=false is listed only in a financial year it has data. production_items: production_monthly items, first with a value wins; plant plan_item gives the plant's Hot Metal row.",
+  "_note": "Static blast furnace data (working volume is in the database: Data Entry > Large BF Benchmarking) for the BF Parameters report (bf_report.py), from the format sheet 'BF Report.xlsx'. Edits apply on the next load. A furnace with show=false is listed only in a financial year it has data. production_items: production_monthly items, first with a value wins; plant plan_item gives the plant's Hot Metal row.",
   "title": "Blast furnaces at SAIL",
   "plants": [
     {
@@ -14,7 +14,6 @@
           "production_items": [
             "BF#1"
           ],
-          "working_volume": 886,
           "tuyeres": 14,
           "tap_holes": 1,
           "cast_houses": 1,
@@ -30,7 +29,6 @@
           "production_items": [
             "BF#2"
           ],
-          "working_volume": 886,
           "tuyeres": 14,
           "tap_holes": 1,
           "cast_houses": 1,
@@ -46,7 +44,6 @@
           "production_items": [
             "BF#3"
           ],
-          "working_volume": 886,
           "tuyeres": 14,
           "tap_holes": 1,
           "cast_houses": 1,
@@ -62,7 +59,6 @@
           "production_items": [
             "BF#4"
           ],
-          "working_volume": 1491,
           "tuyeres": 18,
           "tap_holes": 2,
           "cast_houses": 1,
@@ -78,7 +74,6 @@
           "production_items": [
             "BF#5"
           ],
-          "working_volume": 1491,
           "tuyeres": 18,
           "tap_holes": 2,
           "cast_houses": 1,
@@ -94,7 +89,6 @@
           "production_items": [
             "BF#6"
           ],
-          "working_volume": 1491,
           "tuyeres": 18,
           "tap_holes": 2,
           "cast_houses": 2,
@@ -110,7 +104,6 @@
           "production_items": [
             "BF#7"
           ],
-          "working_volume": 2104,
           "tuyeres": 24,
           "tap_holes": 2,
           "cast_houses": null,
@@ -126,7 +119,6 @@
           "production_items": [
             "BF#8"
           ],
-          "working_volume": 3445,
           "tuyeres": 36,
           "tap_holes": 4,
           "cast_houses": "Circular",
@@ -150,7 +142,6 @@
           "production_items": [
             "BF#2"
           ],
-          "working_volume": 1204,
           "tuyeres": 18,
           "tap_holes": 2,
           "cast_houses": 1,
@@ -166,7 +157,6 @@
           "production_items": [
             "BF#3"
           ],
-          "working_volume": 1204,
           "tuyeres": 18,
           "tap_holes": 2,
           "cast_houses": 1,
@@ -182,7 +172,6 @@
           "production_items": [
             "BF#4"
           ],
-          "working_volume": 1539,
           "tuyeres": 20,
           "tap_holes": 2,
           "cast_houses": 1,
@@ -206,7 +195,6 @@
           "production_items": [
             "BF#1"
           ],
-          "working_volume": 1491,
           "tuyeres": 18,
           "tap_holes": 1,
           "cast_houses": 1,
@@ -222,7 +210,6 @@
           "production_items": [
             "BF#2"
           ],
-          "working_volume": 995,
           "tuyeres": 18,
           "tap_holes": 1,
           "cast_houses": 1,
@@ -238,7 +225,6 @@
           "production_items": [
             "BF#3"
           ],
-          "working_volume": 995,
           "tuyeres": 18,
           "tap_holes": 1,
           "cast_houses": 1,
@@ -254,7 +240,6 @@
           "production_items": [
             "BF#4"
           ],
-          "working_volume": 1448,
           "tuyeres": 20,
           "tap_holes": 2,
           "cast_houses": 1,
@@ -270,7 +255,6 @@
           "production_items": [
             "BF#5"
           ],
-          "working_volume": 3470,
           "tuyeres": 36,
           "tap_holes": 4,
           "cast_houses": "Circular",
@@ -295,7 +279,6 @@
             "BF#1",
             "BF-1"
           ],
-          "working_volume": 1758,
           "tuyeres": 20,
           "tap_holes": 2,
           "cast_houses": 2,
@@ -312,7 +295,6 @@
             "BF#2",
             "BF-2"
           ],
-          "working_volume": 2250,
           "tuyeres": 28,
           "tap_holes": 2,
           "cast_houses": 2,
@@ -329,7 +311,6 @@
             "BF#3",
             "BF-3"
           ],
-          "working_volume": 1758,
           "tuyeres": 20,
           "tap_holes": 2,
           "cast_houses": 2,
@@ -346,7 +327,6 @@
             "BF#4",
             "BF-4"
           ],
-          "working_volume": 1758,
           "tuyeres": 20,
           "tap_holes": 2,
           "cast_houses": 2,
@@ -363,7 +343,6 @@
             "BF#5",
             "BF-5"
           ],
-          "working_volume": 1758,
           "tuyeres": 24,
           "tap_holes": 2,
           "cast_houses": 2,
@@ -387,7 +366,6 @@
           "production_items": [
             "BF#2"
           ],
-          "working_volume": 465,
           "tuyeres": null,
           "tap_holes": null,
           "cast_houses": null,
@@ -403,7 +381,6 @@
           "production_items": [
             "Hot Metal"
           ],
-          "working_volume": 3551,
           "tuyeres": 38,
           "tap_holes": 4,
           "cast_houses": "Circular",

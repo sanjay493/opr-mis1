@@ -4,6 +4,7 @@ import copy
 import pytest
 
 import abp_plan as t
+from scripts.v2.seed_facility_data import WORKING_VOLUME as WV
 
 
 def _start(plant, n=0, fy=2027):
@@ -11,7 +12,7 @@ def _start(plant, n=0, fy=2027):
 
 
 def _run(plant, n=0, days=None):
-    return t.compute(plant, 2027, t.validate(plant, 2027, _start(plant, n)), days=days)
+    return t.compute(plant, 2027, t.validate(plant, 2027, _start(plant, n)), WV.get(plant, {}), days=days)
 
 
 # plant, version -> the workbook's HM, CS, finished, semis surplus, gross sinter, coke surplus (365 days)
@@ -31,7 +32,7 @@ def test_a_365_day_year_reproduces_the_workbook(key):
     inputs = _start(plant, n)
     for f in inputs["furnaces"]:
         f["cr_days"] = min(f["cr_days"], 365)
-    r = t.compute(plant, 2027, inputs, days=365)
+    r = t.compute(plant, 2027, inputs, WV[plant], days=365)
     got = (r["hm"], r["cs"], r["finished"], r["surplus"], r["sinter"]["gross"], r["coke"]["surplus"])
     for g, want in zip(got, WORKBOOK[key]):
         if want is not None:
@@ -111,24 +112,33 @@ def test_bad_inputs_are_refused_by_name(path, value, word):
 
 def test_validate_drops_unknown_fields():
     inputs = {**_start("ISP"), "x": 1}
-    assert "x" not in t.validate("ISP", 2027, inputs)
+    inputs["furnaces"][0].update(wv=1, capacity=2)      # versions saved before they moved to the database
+    out = t.validate("ISP", 2027, inputs)
+    assert "x" not in out and not {"wv", "capacity"} & set(out["furnaces"][0])
+
+
+def test_a_running_furnace_needs_a_working_volume_and_a_down_one_does_not():
+    wv = {k: v for k, v in WV["BSP"].items() if k != "BF-5"}       # BF-5 is down all year
+    assert t.compute("BSP", 2027, _start("BSP"), wv)["hm"] == _run("BSP")["hm"]
+    with pytest.raises(ValueError, match="BSP BF-8 has no working volume"):
+        t.compute("BSP", 2027, _start("BSP"), {**wv, "BF-8": None})
 
 
 def test_every_furnace_down_calculates_without_error():
     inputs = _start("ISP")
     inputs["furnaces"][0]["cr_days"], inputs["furnaces"][0]["sd_days"] = 366, 0
-    r = t.compute("ISP", 2027, t.validate("ISP", 2027, inputs))
+    r = t.compute("ISP", 2027, t.validate("ISP", 2027, inputs), WV["ISP"])
     assert r["hm"] == 0 and r["productivity"] is None and r["cs_hm_pct"] is None
     assert "No Hot Metal planned." in t.checks("ISP", inputs, r, {})
 
 
 def test_checks():
     inputs = _start("RSP")
-    r = t.compute("RSP", 2027, inputs)
+    r = t.compute("RSP", 2027, inputs, WV["RSP"])
     assert any("Slab short by 435" in c for c in t.checks("RSP", inputs, r, {}))
     more = copy.deepcopy(inputs)
     more["mills"][1]["plan"] = 2900
-    out = t.checks("RSP", more, t.compute("RSP", 2027, more),
+    out = t.checks("RSP", more, t.compute("RSP", 2027, more, WV["RSP"]),
                    {"mill_capacity": {"PM": 500}, "productivity": {"BF-5": 2.72}, "heat_weight": {"SMS-2": 150}})
     for word in ("HSM-2 saleable 2900", "PM plan 575", "BF-5 productivity 2.88", "SMS-2 heat weight"):
         assert any(word in c for c in out), word
