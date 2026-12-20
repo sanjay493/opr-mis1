@@ -12,17 +12,6 @@
 }
 .title { margin: 8px 0 6px; font-size: 26px; font-weight: 800; letter-spacing: -0.01em; }
 .lead { margin: 0; max-width: 560px; font-size: 14px; line-height: 1.55; color: var(--ui-text-secondary); }
-.ctas { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.cta {
-  display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
-  font: 600 13px var(--ui-font); color: var(--ui-text);
-  border: 1px solid var(--ui-border); background: var(--ui-surface);
-  padding: 9px 14px; border-radius: var(--ui-radius);
-}
-.cta:hover { background: var(--ui-bg-subtle); }
-.ctaPrimary { background: var(--ui-primary); border-color: var(--ui-primary); color: #fff; }
-.ctaPrimary:hover { background: var(--ui-primary-hover); }
-
 .status {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
   margin: 18px 0 22px; padding: 10px 14px; border-radius: var(--ui-radius);
@@ -40,6 +29,7 @@
 /* ── KPI tiles ─────────────────────────────────────────── */
 .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 22px; }
 @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .kpis { grid-template-columns: 1fr; } }
 .kpi {
   background: var(--ui-surface); border: 1px solid var(--ui-border-subtle);
   border-radius: var(--ui-radius-lg); box-shadow: var(--ui-shadow-sm); padding: 16px 18px; min-width: 0;
@@ -100,26 +90,34 @@
 .plantName { font-weight: 400; color: var(--ui-text-secondary); margin-left: 4px; }
 .dotG, .dotA, .dotR { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px; }
 .dotG { background: var(--ui-success); } .dotA { background: #f9ab00; } .dotR { background: var(--ui-danger); }
-.barWrap { display: inline-flex; align-items: center; gap: 8px; }
-.bar { width: 44px; height: 5px; border-radius: 999px; background: var(--ui-border-subtle); overflow: hidden; display: inline-block; }
-.barFill { display: block; height: 100%; border-radius: 999px; }
+.dotNone { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px; background: var(--ui-border); }
+.subTotalRow td { background: var(--ui-bg-subtle); font-weight: 700; }
 .totalRow td { background: var(--ui-primary-subtle); font-weight: 800; border-bottom: none; }
 .tableNote { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--ui-text-secondary); }
 
-/* ── Launchpads ────────────────────────────────────────── */
-.pads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-@media (max-width: 1100px) { .pads { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.pad {
-  display: block; text-decoration: none; color: inherit;
-  border: 1px solid var(--ui-border-subtle); border-radius: var(--ui-radius-lg); padding: 16px;
-  background: var(--ui-surface); transition: border-color .15s, box-shadow .15s;
-}
-.pad:hover { border-color: var(--ui-primary); box-shadow: var(--ui-shadow-sm); }
-.padTop { display: flex; justify-content: space-between; align-items: center; font-size: 20px; }
-.padArrow { font-size: 16px; color: var(--ui-text-tertiary); }
-.padKind { margin-top: 12px; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
-.padTitle { margin-top: 2px; font-size: 15px; font-weight: 800; }
-.padDesc { margin-top: 2px; font-size: 12px; color: var(--ui-text-secondary); line-height: 1.45; }
+/* ── Month / Cumulative toggle, product dropdown ───────── */
+.toggle { display: inline-flex; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm); overflow: hidden; background: var(--ui-surface); }
+.toggle button { border: 0; background: none; cursor: pointer; padding: 5px 12px; font: 600 13px var(--ui-font); color: var(--ui-text-secondary); }
+.toggle button:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: -2px; }
+.toggle .toggleOn { background: var(--ui-primary); color: #fff; }
+.itemPick { font-size: 13px; color: var(--ui-text-secondary); white-space: nowrap; }
+.kpiFacts { display: flex; justify-content: space-between; gap: 8px; margin: 10px 0 0; }
+.kpiFacts dt { font-size: 11px; color: var(--ui-text-tertiary); }
+.kpiFacts dd { margin: 1px 0 0; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ── Records set (HomeRecords.js) ──────────────────────── */
+.recGrid { columns: 3 340px; column-gap: 14px; }
+.recCard { break-inside: avoid; margin-bottom: 14px; border: 1px solid var(--ui-border-subtle); border-radius: var(--ui-radius); padding: 12px 14px; }
+.recSail { background: var(--ui-primary-subtle); }
+.recHead { display: flex; justify-content: space-between; font-size: 15px; font-weight: 800; }
+.recArea { margin: 10px 0 2px; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ui-text-secondary); }
+.recList { list-style: none; margin: 0; padding: 0; }
+.recItem { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--ui-border-subtle); font-size: 13px; }
+.recItem:last-child { border-bottom: 0; }
+.recLabel { font-weight: 600; }
+.recEver { display: inline-block; margin-left: 6px; }
+.recFigures { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.recPrev { display: block; font-size: 11px; color: var(--ui-text-secondary); }
 
 .state { padding: 40px 20px; text-align: center; color: var(--ui-text-secondary); font-size: 14px; }
 .error { padding: 12px 16px; border-radius: var(--ui-radius); background: var(--ui-danger-bg); color: var(--ui-danger); font-size: 13px; margin-bottom: 16px; }

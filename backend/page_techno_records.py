@@ -128,9 +128,10 @@ def _major_for_fy(fy: int, last_month: str) -> tuple:
     return out, year
 
 
-def _bf_values() -> tuple:
+def _bf_values(cum_mon: int = 3) -> tuple:
     """({(plant, BF, param): {'YYYY-MM': value}}, {(plant, BF, param): {'YYYY-YY': value}})
-    from techno_data: month values, and March till_month values as the FY figure."""
+    from techno_data: month values, and the till_month values of calendar month
+    `cum_mon` per FY (default March = the full-year figure)."""
     keys = {k for _l, k, _u, _b in BF_PARAMS}
     aliases = {k: [k] + pt.KEY_ALIASES.get(k, []) for k in keys}
     conn = dbengine.connect()
@@ -150,14 +151,14 @@ def _bf_values() -> tuple:
     for plant, rm, unit, tj in rows:
         js = (json.loads(tj) if isinstance(tj, str) else tj) or {}
         md = js.get("month") or {}
-        td = (js.get("till_month") or {}) if rm.endswith("-03") else {}
+        td = (js.get("till_month") or {}) if int(rm[5:7]) == cum_mon else {}
         for label, key, _u, _b in BF_PARAMS:
             f = pick(md, key)
             if f is not None:
                 out.setdefault((plant, unit, label), {})[rm] = f
             f = pick(td, key)
             if f is not None:
-                year.setdefault((plant, unit, label), {})[_fy_label(int(rm[:4]) - 1)] = f
+                year.setdefault((plant, unit, label), {})[_fy_label(int(rm[:4]) - (cum_mon < 4))] = f
     return out, year
 
 
