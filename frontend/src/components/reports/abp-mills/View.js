@@ -34,7 +34,7 @@ const selectStyle = { padding: '7px 10px', fontSize: '10.5pt', border: '1px soli
 const th = { border: RULE, padding: '2px 5px', fontSize: '8.5pt', fontWeight: 700, textAlign: 'center' };
 const td = (extra) => ({ border: RULE, padding: '2px 5px', fontSize: '9pt', fontWeight: 700, textAlign: 'center', whiteSpace: 'nowrap', ...extra });
 
-function Plant({ plant, decimals }) {
+function Plant({ plant, decimals, planned }) {
   return plant.rows.map((r, k) => {
     const top = k === 0 ? { borderTop: '2px solid #000' } : {};
     const bg = { background: ROW_BG[r.kind] };
@@ -51,6 +51,7 @@ function Plant({ plant, decimals }) {
         <td style={td({ ...top, ...bg })}>{fmt(r.abp, decimals)}</td>
         <td style={td({ ...top, ...bg })}>{fmt(r.likely, decimals)}</td>
         <td style={td({ ...top, ...bg })}>{fmt(r.best_month, decimals)}</td>
+        {planned && <td style={td({ ...top, ...bg })}>{fmt(r.plan, decimals)}</td>}
       </tr>
     );
   });
@@ -169,6 +170,7 @@ export default function AbpMillsView() {
                   {rep.past_labels.map((l) => <th key={l} style={th}>{l}</th>)}
                   <th colSpan={2} style={th}>Best Achieved</th>
                   <th colSpan={3} style={th}>{rep.short_fy}</th>
+                  {rep.next_fy && <th style={th}>{rep.next_fy}</th>}
                 </tr>
                 <tr>
                   {rep.past_labels.map((l) => <th key={l} style={th}>Act</th>)}
@@ -177,13 +179,17 @@ export default function AbpMillsView() {
                   <th style={th}>ABP</th>
                   <th style={{ ...th, maxWidth: 170 }}>Likely<br />{rep.likely_label}</th>
                   <th style={th}>Best<br />Month</th>
+                  {rep.next_fy && <th style={th}>Plan</th>}
                 </tr>
               </thead>
               <tbody>
-                {rep.plants.map((p) => <Plant key={p.plant} plant={p} decimals={decimals} />)}
+                {rep.plants.map((p) => <Plant key={p.plant} plant={p} decimals={decimals} planned={!!rep.next_fy} />)}
               </tbody>
             </table>
           </div>
+          {rep.coil_note && (
+            <div style={{ fontSize: '8.5pt', marginTop: 6 }}>BSL {rep.next_fy} plan: HR Coil for Sale includes HR plate and sheet.</div>
+          )}
           {rep.op_missing.length > 0 && (
             <div style={{ fontSize: '8.5pt', marginTop: 6 }}>
               No OP for the running month, APP used: {rep.op_missing.join('; ')}.

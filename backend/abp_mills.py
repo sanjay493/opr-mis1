@@ -10,6 +10,9 @@ one, and for the selected FY its ABP (the monthly APP), Likely and best month.
   abp_projection.py. An item with no OP for the running month uses APP.
   Semis = Saleable - Finished; % Finished = Finished / Saleable.
 
+When the next FY has ABP plan versions (abp_plan.py), their plan is the last
+column; a five-plant plan needs all five plants planned.
+
 Figures come only from the DB. A past FY counts only when the row has all 12
 months (a month counts when any of its items has it): a part year would understate the row, so it is blank and can't
 be the best FY. A row with no DB item (GP/GC Sheets, SPU Kandrori) stays blank.
@@ -18,6 +21,7 @@ The five plants' past FYs and best FY need all five plants to have the full year
 import io
 from html import escape
 
+import abp_plan
 from abp_projection import _FIT_JS, _fmt, _pct, _projection_label, _short_fy, _sum
 from app_actual_trend import available_fys, fy_label, fy_months  # noqa: F401  (available_fys: the API's FY list)
 from constants import FIVE_PLANTS
@@ -79,7 +83,7 @@ def _derived(rows_by_kind, semis_label, past_len):
     pct = blank("% Finished Steel", "pct")
     semis["past"] = [_minus(sale["past"][i], fin["past"][i]) for i in range(past_len)]
     pct["past"] = [_pct(fin["past"][i], sale["past"][i]) for i in range(past_len)]
-    for k in ("abp", "likely"):
+    for k in ("abp", "likely", "plan"):
         semis[k] = _minus(sale[k], fin[k])
         pct[k] = _pct(fin[k], sale[k])
     return semis, pct
@@ -109,6 +113,17 @@ def build(fy_start):
     if running:
         op = {(p.upper(), i.lower()): v for _, p, i, v in rp.op_plan_month_rows([running], FIVE_PLANTS)}
     op_missing = []
+    next_plan = abp_plan.plan_results(fy_start + 1)
+
+    def plan_of(plant, label, kind):
+        res = next_plan.get(plant)
+        if res is None:
+            return None
+        if kind != "mill":
+            return res[kind]
+        if plant == "BSL" and label == "HR Coil for Sale":
+            return res["coil_left"]
+        return next((m["plan"] for m in res["mills"] if m["key"] == label), None)
 
     def fy_total(plant, items, y):
         """The FY's total, or None unless the row has all 12 months. A month counts
@@ -142,6 +157,7 @@ def build(fy_start):
             "abp": _sum([app.get((m, pu, i.lower())) for m in months for i in items]),
             "likely": _sum(by_month + running_vals + [app.get((m, pu, i.lower())) for m in rest for i in items]),
             "best_month": max((v for v in by_month if v is not None), default=None) if kind == "mill" else None,
+            "plan": plan_of(plant, label, kind),
         }
 
     plants = []
@@ -170,6 +186,7 @@ def build(fy_start):
             "best_act": best_act, "best_period": best_period,
             "abp": _sum([r["abp"] for r in rows]), "likely": _sum([r["likely"] for r in rows]),
             "best_month": None,
+            "plan": None if any(r["plan"] is None for r in rows) else sum(r["plan"] for r in rows),
         }
 
     fin5, sale5 = five_row(FINISHED, "finished", FINISHED), five_row(SALEABLE, "saleable", SALEABLE)
@@ -184,6 +201,8 @@ def build(fy_start):
         "likely_label": _projection_label(act_months, running, rest, bool(op)),
         "plants": plants,
         "op_missing": op_missing,
+        "next_fy": _short_fy(fy_start + 1) if next_plan else None,
+        "coil_note": "BSL" in next_plan,
         "has_plan": any(r["abp"] is not None for p in plants for r in p["rows"]),
     }
 
@@ -199,13 +218,16 @@ def notes(rep):
         out.append(f"No APP data in the database for FY {rep['fy_label']}.")
     if rep["op_missing"]:
         out.append("No OP for the running month, APP used: " + "; ".join(rep["op_missing"]) + ".")
+    if rep["coil_note"]:
+        out.append(f"BSL {rep['next_fy']} plan: HR Coil for Sale includes HR plate and sheet.")
     return out
 
 
-def _cells(r):
+def _cells(rep, r):
     """The figure cells left to right, shared by the PDF and the Excel: values,
     except the Best Achieved period, which is text."""
-    return [r["capacity"]] + r["past"] + [r["best_act"], r["best_period"], r["abp"], r["likely"], r["best_month"]]
+    return ([r["capacity"]] + r["past"] + [r["best_act"], r["best_period"], r["abp"], r["likely"], r["best_month"]]
+            + ([r["plan"]] if rep["next_fy"] else []))
 
 
 # --------------------------------------------------------------------------
@@ -214,11 +236,12 @@ def _cells(r):
 
 def _head_html(rep):
     past = "".join(f"<th>{escape(x)}</th>" for x in rep["past_labels"])
+    nxt, nxt2 = (f'<th>{escape(rep["next_fy"])}</th>', "<th>Plan</th>") if rep["next_fy"] else ("", "")
     return (
         '<tr><th rowspan="2">Plants</th><th rowspan="2">Mills</th><th rowspan="2">Installed<br>Capacity</th>'
-        f'{past}<th colspan="2">Best Achieved</th><th colspan="3">{escape(rep["short_fy"])}</th></tr>'
+        f'{past}<th colspan="2">Best Achieved</th><th colspan="3">{escape(rep["short_fy"])}</th>{nxt}</tr>'
         "<tr>" + "<th>Act</th>" * N_PAST + "<th>Act</th><th>Period</th><th>ABP</th>"
-        f'<th class="wrap">Likely<br>{escape(rep["likely_label"])}</th><th>Best<br>Month</th></tr>'
+        f'<th class="wrap">Likely<br>{escape(rep["likely_label"])}</th><th>Best<br>Month</th>{nxt2}</tr>'
     )
 
 
@@ -230,7 +253,7 @@ def _body_html(rep, decimals):
             if k == 0:
                 cells.append(f'<td rowspan="{len(p["rows"])}" class="plant">{escape(p["plant"])}</td>')
             cells.append(f'<td class="mill">{escape(r["label"])}</td>')
-            for v in _cells(r):
+            for v in _cells(rep, r):
                 cells.append(f"<td>{escape(v) if isinstance(v, str) else _fmt(v, decimals)}</td>")
             cls = " ".join(([r["kind"]]) + (["first"] if k == 0 else []) + (["five"] if p["plant"] == FIVE else []))
             body.append(f'<tr class="{cls}">{"".join(cells)}</tr>')
@@ -304,7 +327,8 @@ def build_xlsx(rep, colors, decimals=0):
     box = Border(left=thin, right=thin, top=thin, bottom=thin)
     center = Alignment(horizontal="center", vertical="center", wrap_text=True)
     number_format = "0" if decimals == 0 else "0." + "0" * decimals
-    n_cols = 12   # Plants, Mills, Capacity, 4 past, Best Act and Period, ABP, Likely, Best Month
+    # Plants, Mills, Capacity, 4 past, Best Act and Period, ABP, Likely, Best Month, next FY's Plan
+    n_cols = 13 if rep["next_fy"] else 12
 
     wb = Workbook()
     ws = wb.active
@@ -334,6 +358,9 @@ def build_xlsx(rep, colors, decimals=0):
     head(top + 1, 10, "ABP")
     head(top + 1, 11, f"Likely {rep['likely_label']}")
     head(top + 1, 12, "Best Month")
+    if rep["next_fy"]:
+        head(top, 13, rep["next_fy"])
+        head(top + 1, 13, "Plan")
     ws.row_dimensions[top + 1].height = 62
 
     r = top + 2
@@ -341,7 +368,7 @@ def build_xlsx(rep, colors, decimals=0):
         start = r
         for row in p["rows"]:
             ws.cell(r, 2, row["label"])
-            for k, v in enumerate(_cells(row)):
+            for k, v in enumerate(_cells(rep, row)):
                 cell = ws.cell(r, 3 + k, v)
                 if not isinstance(v, str):
                     cell.number_format = number_format

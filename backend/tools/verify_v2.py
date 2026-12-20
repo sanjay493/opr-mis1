@@ -68,7 +68,7 @@ V2_ONLY_TABLES = {
     "rake_despatch_upload", "rake_export_despatch", "rake_slab_despatch",
     "rmt_ipt_row", "rmt_month", "rmt_plan_note", "rmt_stock_row",
     "unique_activity", "unique_activity_tag",
-    "worklog_job_skip", "major_unit_daily_history", "special_steel_ipt_actual",
+    "worklog_job_skip", "major_unit_daily_history", "special_steel_ipt_actual", "api_key", "abp_plan_version",
 }
 
 # Every v1 -> v2 column rename of the SIMPLE tables, written by hand from

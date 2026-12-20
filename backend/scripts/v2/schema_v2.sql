@@ -1447,6 +1447,32 @@ CREATE TABLE rmt_stock_row (
     CONSTRAINT fk_rmt_stock_month FOREIGN KEY (report_month) REFERENCES cal_month (report_month)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- v2-only. One version of a plant's ABP plan for an FY (/reports/abp?tab=abp-plan):
+-- only the typed inputs (abp_plan.py's shape); every result is calculated. The
+-- selected version feeds the BF / SMS / balance tabs and the plan columns.
+CREATE TABLE abp_plan_version (
+    id           INT          NOT NULL AUTO_INCREMENT,
+    plant_code   VARCHAR(8)   NOT NULL,
+    fy           CHAR(7)      NOT NULL,
+    name         VARCHAR(60)  NOT NULL,
+    note         VARCHAR(500) NULL,
+    inputs       JSON         NOT NULL,
+    is_selected  TINYINT(1)   NOT NULL DEFAULT 0,
+    created_by   VARCHAR(255) NULL,
+    created_at   DATETIME(6)  NOT NULL,
+    updated_by   VARCHAR(255) NULL,
+    updated_at   DATETIME(6)  NOT NULL,
+    -- 1 for the selected version, else NULL: at most one per plant and FY
+    selected_key TINYINT(1)   AS (IF(is_selected = 1, 1, NULL)) STORED,
+    PRIMARY KEY (id),
+    -- repo.misc.create_abp_plan, abp_plan_rows
+    UNIQUE KEY uq_abp_plan_name (plant_code, fy, name),
+    UNIQUE KEY uq_abp_plan_selected (plant_code, fy, selected_key),
+    -- repo.misc.abp_plan_rows, abp_plan_fys
+    KEY idx_abp_plan_fy (fy),
+    CONSTRAINT fk_abp_plan_plant FOREIGN KEY (plant_code) REFERENCES plant (plant_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- =============================================================================
 -- OPS: USERS, AUTH, AUDIT, JOBS
 -- user_email / user_name / created_by / updated_by in these and the tables

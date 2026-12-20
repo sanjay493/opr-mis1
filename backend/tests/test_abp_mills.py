@@ -72,6 +72,7 @@ def fake_op(months, plants):
 def fake(monkeypatch):
     monkeypatch.setattr(t.rp, "values", fake_values)
     monkeypatch.setattr(t.rp, "op_plan_month_rows", fake_op)
+    monkeypatch.setattr(t.abp_plan, "plan_results", lambda fy: {})
     monkeypatch.setattr(t, "get_installed_capacity", fake_capacity)
 
 
@@ -211,6 +212,24 @@ def test_html_prints_figures_at_the_chosen_decimals(fake):
     rep = t.build(2026)
     assert ">550.00<" in t.build_html(rep, {}, 2)
     assert ">550<" in t.build_html(rep, {}, 0)
+
+
+def test_next_fys_plan_is_the_last_column(monkeypatch, fake):
+    import abp_plan as ap
+    plans = {p: ap.compute(p, 2027, ap.starting_versions(p, 2027)[0][2]) for p in FIVE}
+    monkeypatch.setattr(t.abp_plan, "plan_results", lambda fy: plans if fy == 2027 else {})
+    rep = t.build(2026)
+    assert _row(rep, "BSP", "PM")["plan"] == 1400
+    assert _row(rep, "BSL", "HR Coil for Sale")["plan"] == pytest.approx(4600 - 660 / .9 - 1000 / .93)
+    assert _row(rep, "DSP", "SPU Kandrori")["plan"] is None
+    assert _row(rep, "RSP", "Semis")["plan"] == 0                  # a shortage is not a negative sale
+    five = _row(rep, "5 Plants", "Finished Steel")["plan"]
+    assert five == pytest.approx(5610 + 1482 + 4621 + 4451 + 2350, abs=1)
+    ws = load_workbook(io.BytesIO(t.build_xlsx(rep, {}, 0))).active
+    row = next(c.row for r in ws.iter_rows() for c in r if c.value == "WRM")
+    assert (ws.cell(row, 11).value, ws.cell(row, 13).value) == (550.0, 550)
+    del plans["ISP"]
+    assert _row(t.build(2026), "5 Plants", "Finished Steel")["plan"] is None
 
 
 @pytest.fixture

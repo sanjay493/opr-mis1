@@ -15,6 +15,10 @@ The running month is the one after the FY's latest actual at the five plants.
 A plant with no OP for it uses APP for that month and is listed in op_missing.
 A completed FY projects its actual; an FY with no actuals projects its plan.
 
+When the next FY has ABP plan versions (abp_plan.py), three columns end the
+sheet: the plan, its growth over the Projection and its % of this FY's APP. A
+plan total needs every one of its plants planned.
+
 A cell with no DB row is blank, not 0. A total adds what is there, so its best
 month is the sum of the plants' bests (as on the sheet), not a joint month."""
 
@@ -22,6 +26,7 @@ import calendar
 import io
 from html import escape
 
+import abp_plan
 from app_actual_trend import available_fys, fy_label, fy_months  # noqa: F401  (available_fys: the API's FY list)
 from constants import FIVE_PLANTS
 from repo import production as rp
@@ -36,6 +41,7 @@ ITEMS = [
 ]
 FIVE_PL = "SAIL-5 PL"
 N_PAST = 3
+_PLAN_KEY = {"Hot Metal": "hm", "Total Crude Steel": "cs", "Saleable Steel": "saleable", "Finished Steel": "finished"}
 
 
 def _sum(vals):
@@ -97,6 +103,9 @@ def _finish(row):
     row["proj_mou"] = _pct(row["projection"], row["mou"])
     row["pro_app"] = _pct(row["prorated"], row["app"])
     row["pro_mou"] = _pct(row["prorated"], row["mou"])
+    growth = _pct(row["plan"], row["projection"])
+    row["plan_gr"] = None if growth is None else growth - 100
+    row["plan_app"] = _pct(row["plan"], row["app"])
     return row
 
 
@@ -105,6 +114,8 @@ def _total(label, rows):
            "past": [_sum([r["past"][i] for r in rows]) for i in range(N_PAST)]}
     for k in ("installed", "operating", "app", "mou", "best", "avg3", "ytd", "projection", "prorated"):
         out[k] = _sum([r[k] for r in rows])
+    plans = [r["plan"] for r in rows]
+    out["plan"] = None if None in plans else sum(plans)
     return _finish(out)
 
 
@@ -134,6 +145,7 @@ def build(fy_start):
     if running:
         op = {(p.upper(), i.lower()): v for _, p, i, v in rp.op_plan_month_rows([running], plants)}
     op_missing = []
+    next_plan = abp_plan.plan_results(fy_start + 1)
 
     fy_days, act_days = _days(months), _days(act_months)
 
@@ -162,6 +174,7 @@ def build(fy_start):
             "ytd": ytd,
             "projection": _sum([ytd, running_val] + [app.get((m, *key)) for m in rest]),
             "prorated": None if ytd is None else ytd * fy_days / act_days,
+            "plan": next_plan.get(plant, {}).get(_PLAN_KEY[db]),
         })
 
     sections = []
@@ -182,6 +195,7 @@ def build(fy_start):
         "projection_label": _projection_label(act_months, running, rest, bool(op)),
         "sections": sections,
         "op_missing": op_missing,
+        "next_fy": _short_fy(fy_start + 1) if next_plan else None,
         "has_plan": any(r["app"] is not None for s in sections for r in s["rows"]),
     }
 
@@ -201,9 +215,14 @@ def notes(rep):
 
 
 # The figure columns after the past years, left to right; the last six are the
-# pink Projection and Pro-rated block.
+# pink Projection and Pro-rated block. _PLAN follows when the next FY is planned.
 _AFTER_PAST = ["app", "mou", "best", "avg3", "ytd", "projection", "proj_app", "proj_mou",
                "prorated", "pro_app", "pro_mou"]
+_PLAN = ["plan", "plan_gr", "plan_app"]
+
+
+def _cols(rep):
+    return _AFTER_PAST + (_PLAN if rep["next_fy"] else [])
 
 
 def _fmt(v, decimals):
@@ -220,17 +239,20 @@ def _fmt(v, decimals):
 def _head_html(rep):
     fy = escape(rep["short_fy"])
     past = "".join(f"<th>{escape(x)}</th>" for x in rep["past_labels"])
+    nxt = f'<th colspan="3" class="plan">{escape(rep["next_fy"])}</th>' if rep["next_fy"] else ""
+    nxt2 = ('<th rowspan="2" class="plan">Plan</th><th rowspan="2" class="plan">% Gr over<br>Projection</th>'
+            f'<th rowspan="2" class="plan">% of<br>{fy} APP</th>') if rep["next_fy"] else ""
     return (
         '<tr><th rowspan="3" class="vert"><div>Items</div></th><th rowspan="3">Plant</th>'
         '<th rowspan="3">Installed<br>Capacity</th>'
         f'<th rowspan="3">Operating<br>Capacity<br>{fy}</th>{past}'
         f'<th colspan="4" class="plan">{fy}</th><th rowspan="3">{escape(rep["ytd_label"])}</th>'
-        f'<th colspan="6" class="proj">{fy}</th></tr>'
+        f'<th colspan="6" class="proj">{fy}</th>{nxt}</tr>'
         + "<tr>" + '<th rowspan="2">Act</th>' * N_PAST
         + '<th rowspan="2" class="plan">APP</th><th rowspan="2">MoU</th><th rowspan="2">Best<br>Month</th>'
           '<th rowspan="2">Avg of<br>3 best<br>months</th>'
         + f'<th colspan="3" class="proj wrap">{escape(rep["projection_label"])}</th>'
-          '<th colspan="3" class="proj">Pro-rated</th></tr>'
+          f'<th colspan="3" class="proj">Pro-rated</th>{nxt2}</tr>'
         + "<tr>" + '<th class="proj">Projection</th><th class="proj">%APP</th><th class="proj">%MoU</th>' * 2 + "</tr>"
     )
 
@@ -246,8 +268,8 @@ def _body_html(rep, decimals):
             cells += [f"<td>{_fmt(r[c], decimals)}</td>" for c in ("installed", "operating")]
             cells += [f'<td class="{"best" if b else ""}">{_fmt(v, decimals)}</td>'
                       for v, b in zip(r["past"], r["past_max"])]
-            for c in _AFTER_PAST:
-                cls = "plan" if c == "app" else "proj" if c in _AFTER_PAST[5:] else ""
+            for c in _cols(rep):
+                cls = "plan" if c == "app" or c in _PLAN else "proj" if c in _AFTER_PAST[5:] else ""
                 cells.append(f'<td class="{cls}">{_fmt(r[c], decimals)}</td>')
             cls = " ".join((["tot"] if r["total"] else []) + (["first"] if k == 0 else []))
             body.append(f'<tr class="{cls}">{"".join(cells)}</tr>')
@@ -336,7 +358,7 @@ def build_xlsx(rep, colors, decimals=0):
     box = Border(left=thin, right=thin, top=thin, bottom=thin)
     center = Alignment(horizontal="center", vertical="center", wrap_text=True)
     number_format = "0" if decimals == 0 else "0." + "0" * decimals
-    n_cols = 4 + N_PAST + len(_AFTER_PAST)
+    n_cols = 4 + N_PAST + len(_cols(rep))
     plan_col, ytd_col, proj_col = 5 + N_PAST, 9 + N_PAST, 10 + N_PAST
 
     wb = Workbook()
@@ -373,6 +395,10 @@ def build_xlsx(rep, colors, decimals=0):
     head(top + 1, proj_col + 3, "Pro-rated", cols=3, bg=proj_fill)
     for k, lab in enumerate(("Projection", "%APP", "%MoU") * 2):
         head(top + 2, proj_col + k, lab, bg=proj_fill)
+    if rep["next_fy"]:
+        head(top, proj_col + 6, rep["next_fy"], cols=3, bg=plan_fill)
+        for k, lab in enumerate(("Plan", "% Gr over Projection", f"% of {rep['short_fy']} APP")):
+            head(top + 1, proj_col + 6 + k, lab, rows=2, bg=plan_fill)
     ws.row_dimensions[top + 1].height = 40
 
     r = top + 3
@@ -380,7 +406,7 @@ def build_xlsx(rep, colors, decimals=0):
         start = r
         for row in sec["rows"]:
             ws.cell(r, 2, row["plant"])
-            values = [row["installed"], row["operating"]] + row["past"] + [row[c] for c in _AFTER_PAST]
+            values = [row["installed"], row["operating"]] + row["past"] + [row[c] for c in _cols(rep)]
             for k, v in enumerate(values):
                 ws.cell(r, 3 + k, v).number_format = number_format
             for cc in range(2, n_cols + 1):
@@ -393,7 +419,7 @@ def build_xlsx(rep, colors, decimals=0):
                     ws.cell(r, 5 + k).fill = best_fill
             ws.cell(r, plan_col).fill = plan_fill
             for cc in range(proj_col, n_cols + 1):
-                ws.cell(r, cc).fill = proj_fill
+                ws.cell(r, cc).fill = proj_fill if cc < proj_col + 6 else plan_fill
             r += 1
         ws.merge_cells(start_row=start, start_column=1, end_row=r - 1, end_column=1)
         it = ws.cell(start, 1, sec["item"])

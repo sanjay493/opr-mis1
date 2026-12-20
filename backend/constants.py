@@ -127,6 +127,15 @@ PAGE_MODULES = {
             ("POST", "/api/rmt-plan", False),
         ],
     },
+    "abp_plan": {
+        "label": "ABP Plan (plant plan versions)",
+        "routes": [
+            ("POST", "/api/abp-plan/version", False),
+            ("POST", "/api/abp-plan/version/{version_id}", False),
+            ("POST", "/api/abp-plan/version/{version_id}/select", False),
+            ("DELETE", "/api/abp-plan/version/{version_id}", True),
+        ],
+    },
     "unique_activities": {
         "label": "Unique Activities",
         "routes": [

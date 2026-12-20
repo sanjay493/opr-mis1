@@ -18,6 +18,7 @@ const BEST_BG = '#92d050';     // abp_best_fy_bg
 const RULE = '1px solid #000';
 const AFTER_PAST = ['app', 'mou', 'best', 'avg3', 'ytd', 'projection', 'proj_app', 'proj_mou', 'prorated', 'pro_app', 'pro_mou'];
 const PINK_FROM = AFTER_PAST.indexOf('projection');
+const PLAN_COLS = ['plan', 'plan_gr', 'plan_app'];   // the next FY's plan, when it has one
 
 const fmt = (v, d) => {
   if (v == null) return '';
@@ -50,6 +51,7 @@ function Head({ rep }) {
         <th colSpan={4} style={th({ background: PLAN_BG })}>{rep.short_fy}</th>
         <th rowSpan={3} style={th(nowrap)}>{rep.ytd_label}</th>
         <th colSpan={6} style={th({ background: PROJ_BG })}>{rep.short_fy}</th>
+        {rep.next_fy && <th colSpan={3} style={th({ background: PLAN_BG })}>{rep.next_fy}</th>}
       </tr>
       <tr>
         {rep.past_labels.map((l) => <th key={l} rowSpan={2} style={th()}>Act</th>)}
@@ -59,6 +61,9 @@ function Head({ rep }) {
         <th rowSpan={2} style={th()}>Avg of<br />3 best<br />months</th>
         <th colSpan={3} style={th({ background: PROJ_BG })}>{rep.projection_label}</th>
         <th colSpan={3} style={th({ background: PROJ_BG })}>Pro-rated</th>
+        {rep.next_fy && ['Plan', '% Gr over Projection', `% of ${rep.short_fy} APP`].map((l) => (
+          <th key={l} rowSpan={2} style={th({ background: PLAN_BG })}>{l}</th>
+        ))}
       </tr>
       <tr>
         {[0, 1].flatMap((k) => ['Projection', '%APP', '%MoU'].map((l) => (
@@ -69,7 +74,7 @@ function Head({ rep }) {
   );
 }
 
-function Section({ section, decimals }) {
+function Section({ section, decimals, planned }) {
   return section.rows.map((r, k) => {
     const weight = r.total ? { fontWeight: 700 } : {};
     const top = k === 0 ? { borderTop: '2px solid #000' } : {};
@@ -92,6 +97,9 @@ function Section({ section, decimals }) {
           <td key={c} style={td({ ...weight, ...top, background: c === 'app' ? PLAN_BG : i >= PINK_FROM ? PROJ_BG : undefined })}>
             {fmt(r[c], decimals)}
           </td>
+        ))}
+        {planned && PLAN_COLS.map((c) => (
+          <td key={c} style={td({ ...weight, ...top, background: PLAN_BG })}>{fmt(r[c], decimals)}</td>
         ))}
       </tr>
     );
@@ -205,7 +213,7 @@ export default function ProductionProjectionView() {
             <table style={{ borderCollapse: 'collapse', border: RULE, width: '100%', minWidth: 1100, fontFamily: 'Arial, sans-serif' }}>
               <Head rep={rep} />
               <tbody>
-                {rep.sections.map((s) => <Section key={s.item} section={s} decimals={decimals} />)}
+                {rep.sections.map((s) => <Section key={s.item} section={s} decimals={decimals} planned={!!rep.next_fy} />)}
               </tbody>
             </table>
           </div>

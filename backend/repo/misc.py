@@ -1216,3 +1216,134 @@ def save_rmt_plan_manual(month, stock_as_on, note, notes, ipt, stock, user):
         conn.close()
     activity_context.record(f"rmt_plan/{month}", None,
                             {"notes": len(notes), "ipt": len(ipt), "stock": len(stock)})
+
+
+# ── abp_plan_version (abp_plan, api_abp_plan) ───────────────────────────────
+# v2-only: the versions of each plant's ABP plan. inputs is abp_plan.py's JSON
+# object as text. updated_at (microseconds) doubles as the save token.
+
+_ABP_PLAN_KEYS = ("id", "plant", "fy", "name", "note", "inputs", "is_selected", "updated_by", "updated_at")
+_ABP_PLAN_SELECT = ("SELECT id, plant_code, fy, name, note, inputs, is_selected, updated_by, "
+                    "DATE_FORMAT(updated_at, '%%Y-%%m-%%d %%H:%%i:%%s.%%f') FROM abp_plan_version ")
+
+
+def _abp_plan_dict(row):
+    d = dict(zip(_ABP_PLAN_KEYS, row))
+    d["is_selected"] = bool(d["is_selected"])
+    return d
+
+
+def abp_plan_rows(fy):
+    """Every plant's versions for an FY ('2027-28'), oldest first."""
+    with rc.cursor() as cur:
+        cur.execute(_ABP_PLAN_SELECT + "WHERE fy = %s ORDER BY plant_code, id", (fy,))
+        return [_abp_plan_dict(r) for r in cur.fetchall()]
+
+
+def abp_plan_row(version_id):
+    """One version, or None."""
+    with rc.cursor() as cur:
+        cur.execute(_ABP_PLAN_SELECT + "WHERE id = %s", (version_id,))
+        row = cur.fetchone()
+        return None if row is None else _abp_plan_dict(row)
+
+
+def abp_plan_fys():
+    """The FYs that have a version, newest first."""
+    with rc.cursor() as cur:
+        cur.execute("SELECT DISTINCT fy FROM abp_plan_version ORDER BY fy DESC")
+        return [r[0] for r in cur.fetchall()]
+
+
+def create_abp_plan(plant, fy, name, note, inputs, user):
+    """Add a version; a plant's first one for the FY is selected. Returns its
+    id. IntegrityError when the plant already has that name for the FY."""
+    _keys.fits("name", name, 60, nullable=False)
+    _keys.fits("note", note, 500)
+    _keys.fits("created_by", user, 255)
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        _ver.bump(cur)
+        _keys.ensure_plant(cur, plant, bump=False)
+        cur.execute("SELECT id FROM abp_plan_version WHERE plant_code = %s AND fy = %s AND is_selected = 1 FOR UPDATE",
+                    (plant, fy))
+        first = cur.fetchone() is None
+        cur.execute("INSERT INTO abp_plan_version (plant_code, fy, name, note, inputs, is_selected,"
+                    " created_by, created_at, updated_by, updated_at)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, %s, NOW(6), %s, NOW(6))",
+                    (plant, fy, name, note, inputs, int(first), user, user))
+        new_id = cur.lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+    activity_context.record(f"abp_plan_version/{plant}/{fy}/{new_id}", None, {"name": name, "inputs": inputs})
+    return new_id
+
+
+def save_abp_plan(version_id, name, note, inputs, loaded_at, user):
+    """Save a version loaded when its updated_at was `loaded_at`. False, and
+    nothing written, when it was saved or deleted since."""
+    _keys.fits("name", name, 60, nullable=False)
+    _keys.fits("note", note, 500)
+    _keys.fits("updated_by", user, 255)
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        _ver.bump(cur)
+        cur.execute(_ABP_PLAN_SELECT + "WHERE id = %s FOR UPDATE", (version_id,))
+        row = cur.fetchone()
+        if row is None or row[8] != loaded_at:
+            conn.rollback()
+            return False
+        old = _abp_plan_dict(row)
+        cur.execute("UPDATE abp_plan_version SET name = %s, note = %s, inputs = %s, updated_by = %s,"
+                    " updated_at = NOW(6) WHERE id = %s", (name, note, inputs, user, version_id))
+        conn.commit()
+    finally:
+        conn.close()
+    activity_context.record(f"abp_plan_version/{old['plant']}/{old['fy']}/{version_id}",
+                            {k: old[k] for k in ("name", "note", "inputs")},
+                            {"name": name, "note": note, "inputs": inputs})
+    return True
+
+
+def select_abp_plan(version_id):
+    """Make it its plant's selected version for the FY. False when it is gone."""
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        _ver.bump(cur)
+        cur.execute("SELECT plant_code, fy FROM abp_plan_version WHERE id = %s FOR UPDATE", (version_id,))
+        row = cur.fetchone()
+        if row is None:
+            conn.rollback()
+            return False
+        cur.execute("UPDATE abp_plan_version SET is_selected = 0 WHERE plant_code = %s AND fy = %s AND is_selected = 1",
+                    (row[0], row[1]))
+        cur.execute("UPDATE abp_plan_version SET is_selected = 1 WHERE id = %s", (version_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    activity_context.record(f"abp_plan_version/{row[0]}/{row[1]}/{version_id}", None, {"is_selected": 1})
+    return True
+
+
+def delete_abp_plan(version_id):
+    """Delete a version that is not selected. False when it is selected or gone."""
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        _ver.bump(cur)
+        cur.execute(_ABP_PLAN_SELECT + "WHERE id = %s FOR UPDATE", (version_id,))
+        row = cur.fetchone()
+        if row is None or row[6]:
+            conn.rollback()
+            return False
+        cur.execute("DELETE FROM abp_plan_version WHERE id = %s", (version_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    old = _abp_plan_dict(row)
+    activity_context.record(f"abp_plan_version/{old['plant']}/{old['fy']}/{version_id}", old, None)
+    return True

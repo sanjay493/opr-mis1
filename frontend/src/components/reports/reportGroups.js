@@ -126,11 +126,15 @@ export const REPORT_GROUPS = [
     id: 'abp',
     route: '/reports/abp',
     title: 'ABP',
-    description: 'Inputs for preparing the Annual Business Plan.',
+    description: 'The Annual Business Plan: performance so far, each plant\'s plan for the coming year, and the SAIL tables made from it.',
     icon: '🎯',
     tabs: [
       { id: 'production-projection', label: 'Production Projection', description: 'Hot Metal, Crude Steel, Saleable Steel and Finished Steel for any FY: capacities, last three years, APP, MoU, best months, and the full-year projection (actual + running month OP + remaining APP) and pro-rated estimate; Excel and PDF download.' },
       { id: 'abp-mills', label: 'Saleable Steel & Mills Performance', description: 'Mill-wise production with Finished Steel, Semis, Saleable Steel and % Finished Steel for any FY: installed capacity, last four years, best achieved, ABP, Likely (actual + running month OP + remaining APP) and best month; Excel and PDF download.' },
+      { id: 'abp-plan', label: 'Plant Plan', description: 'Each plant\'s plan for the coming FY in named versions: furnace, converter, mill, sinter and coke inputs with everything else calculated; compare versions; Excel and PDF download.' },
+      { id: 'abp-bf-plan', label: 'BF Plan', description: 'Every blast furnace: past years, best year and month, APP and actual, and the coming FY\'s plan; Excel and PDF download.' },
+      { id: 'abp-sms-plan', label: 'SMS Plan', description: 'Every steel melting shop: past years, best heat weight, ABP and actual, and the coming FY\'s plan; Excel and PDF download.' },
+      { id: 'abp-balance', label: 'Semis & Coke Balance', description: 'Billet, bloom and slab surplus or shortage and the sinter and coke balance of the five plants for the coming FY; Excel and PDF download.' },
     ],
   },
   {

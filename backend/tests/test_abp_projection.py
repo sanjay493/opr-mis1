@@ -59,6 +59,7 @@ def fake_op(months, plants):
 def fake(monkeypatch):
     monkeypatch.setattr(t.rp, "values", fake_values)
     monkeypatch.setattr(t.rp, "op_plan_month_rows", fake_op)
+    monkeypatch.setattr(t.abp_plan, "plan_results", lambda fy: {})
     monkeypatch.setattr(t, "get_effective_capacity",
                         lambda p, i, m: 1000.0 if p in FIVE and m >= "2026-04" else None)
     monkeypatch.setattr(t, "get_installed_capacity", lambda p, i, m: INSTALLED.get(i, {}).get(p))
@@ -121,6 +122,7 @@ def test_prorated_counts_the_leap_february(monkeypatch):
         return {("2027-04", "BSP", "Hot Metal"): 30.0} if measure == "actual" and "2027-04" in months else {}
     monkeypatch.setattr(t.rp, "values", values)
     monkeypatch.setattr(t.rp, "op_plan_month_rows", lambda m, p: [])
+    monkeypatch.setattr(t.abp_plan, "plan_results", lambda fy: {})
     monkeypatch.setattr(t, "get_effective_capacity", lambda p, i, m: None)
     monkeypatch.setattr(t, "get_installed_capacity", lambda p, i, m: None)
     assert _row(t.build(2027), "Hot Metal", "BSP")["prorated"] == pytest.approx(366.0)
@@ -221,6 +223,23 @@ def test_html_prints_figures_at_the_chosen_decimals(fake):
     assert ">1810.00<" in t.build_html(rep, {}, 2)
     assert ">1810<" in t.build_html(rep, {}, 0)
     assert "Apr-Oct&#x27;26" in t.build_html(rep, {}, 0)
+
+
+def test_next_fys_plan_ends_the_sheet_and_totals_need_every_plant(monkeypatch, fake):
+    assert t.build(2026)["next_fy"] is None
+    plans = {p: {"hm": 1900.0, "cs": 1900.0, "saleable": 1900.0, "finished": 1800.0} for p in FIVE}
+    monkeypatch.setattr(t.abp_plan, "plan_results", lambda fy: plans if fy == 2027 else {})
+    rep = t.build(2026)
+    r = _row(rep, "Hot Metal", "BSP")
+    assert (rep["next_fy"], r["plan"]) == ("27-28", 1900.0)
+    assert r["plan_gr"] == pytest.approx(1900 / 1810 * 100 - 100)
+    assert r["plan_app"] == pytest.approx(1900 / 1800 * 100)
+    assert _row(rep, "Hot Metal", "SAIL-5 PL")["plan"] == 9500.0
+    assert _row(rep, "Hot Metal", "SAIL")["plan"] is None          # VISL has no plan
+    ws = load_workbook(io.BytesIO(t.build_xlsx(rep, {}, 0))).active
+    bsp = next(c.row for row in ws.iter_rows() for c in row if c.value == "BSP")
+    assert (ws.cell(bsp, 13).value, ws.cell(bsp, 19).value) == (1810.0, 1900.0)
+    assert "% Gr over" in t.build_html(rep, {}, 0)
 
 
 @pytest.fixture
