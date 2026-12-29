@@ -43,7 +43,7 @@ export function AuthProvider({ children }) {
     refresh();
   }, [refresh]);
 
-  // Sessions end after 30 min idle (backend/auth.py). Check once a minute and
+  // Sessions end after 30 min idle (backend/auth.py). Check every 5 minutes and
   // when the tab regains focus, so a lapsed session shows as logged out right
   // away rather than on the next click. The X-Session-Check header tells the
   // backend this poll isn't user activity, so it doesn't extend the session.
@@ -59,7 +59,7 @@ export function AuthProvider({ children }) {
         // offline / backend restarting — leave the state alone
       }
     };
-    const timer = setInterval(check, 60_000);
+    const timer = setInterval(check, 300_000);
     window.addEventListener('focus', check);
     return () => {
       clearInterval(timer);

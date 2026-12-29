@@ -92,6 +92,7 @@ character-set-server=utf8mb4
 collation-server=utf8mb4_0900_ai_ci
 innodb_buffer_pool_size=256M
 max_connections=100
+performance_schema=OFF
 log-error=C:/mysql/data/mysql-error.log
 
 [client]

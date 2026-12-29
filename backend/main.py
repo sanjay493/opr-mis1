@@ -8638,4 +8638,5 @@ async def get_techno_summary(fy: str = Query("2026-27")):
 if __name__ == "__main__":
     import uvicorn
     port = int(os.environ.get("PORT", 8082))
-    uvicorn.run(app, host="0.0.0.0", port=port)
+    # access_log off: the frontend's polling made up most of the log; errors still log.
+    uvicorn.run(app, host="0.0.0.0", port=port, access_log=False)

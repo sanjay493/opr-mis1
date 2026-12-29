@@ -23,6 +23,12 @@ rem backend\docs\PDF_LAYOUT_GUARDRAILS.md). Git doesn't copy this setting
 rem between clones, so it's (re)applied here on every start; harmless if set.
 git config core.hooksPath .githooks >nul 2>&1
 
+rem Keep the hidden-mode logs from growing without bound: any log over 5 MB
+rem is moved aside (one .old generation kept) before the servers reopen it.
+for %%F in ("%~dp0backend\uvicorn_out.log" "%~dp0frontend\frontend_out.log") do (
+  if exist "%%~F" if %%~zF GTR 5242880 move /y "%%~F" "%%~F.old" >nul 2>&1
+)
+
 echo Stopping any process already using ports 8082 and 80...
 for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":8082" ^| findstr "LISTENING"') do taskkill /F /PID %%a >nul 2>&1
 for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":80 " ^| findstr "LISTENING"') do taskkill /F /PID %%a >nul 2>&1

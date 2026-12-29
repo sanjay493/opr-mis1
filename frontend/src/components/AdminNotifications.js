@@ -8,7 +8,7 @@ import { API_BASE_URL } from '@/providers/AuthProvider';
  * GET /api/admin/notifications (see backend db.add_admin_notification).
  * Unread state is the last-seen event id, kept per browser. */
 
-const POLL_MS = 30000;
+const POLL_MS = 120000;
 const TOAST_MS = 6000;
 const SEEN_KEY = 'adminNotifLastSeenId';
 
