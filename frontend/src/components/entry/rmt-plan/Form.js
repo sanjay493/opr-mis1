@@ -5,6 +5,7 @@ import Link from 'next/link';
 import RequireEditor from '@/components/RequireEditor';
 import { EntryPage, ContextBar, Field, Section, Status, Loading, SaveButton, cellClass, entryStyles as e, wb } from '../EntryUI';
 import { REMARK_COLORS, Rich, plain, wrapSelection, clearSelection } from '../../reports/rmt-plan/rich';
+import RmtViews from '../rmt-avail/RmtViews';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -173,6 +174,7 @@ function RmtPlanInner() {
       title="RMT Production Plan — remarks, IPT & stock"
       description="The manual parts of the RMT 'Production Plan for <month>' report: shutdown remarks per plant, the IPT requirement / availability and the stock table. APP, OP and actuals come from the database; the coal requirement is calculated from the FY dry coal charge target and the pushing plan."
     >
+      <RmtViews active="plan" />
       <ContextBar actions={(
         <>
           <Link href="/reports/external?tab=rmt-plan" className={wb.btn}>View report</Link>
