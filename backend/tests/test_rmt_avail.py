@@ -147,3 +147,35 @@ def test_preview_calculates_without_saving(tc):
     assert rows["RSP.npm"]["has_stock"] and rows["RSP.npm"]["editable"]
     assert tc.get("/api/rmt-avail/form?month=2026-11").json()["rows"][0]["kind"] == "plant"
     assert rmisc.rmt_avail_manual("2026-11") is None            # nothing was saved
+
+
+# ── auto-filled plant remarks ───────────────────────────────────────────────
+
+def _plant_cells():
+    cells = {}
+    for plant, hm, cs, ss in (("BSP", 577, 564, 506), ("DSP", 174, 159, 151)):
+        cells[(plant, "Hot Metal")] = {"app": hm, "op": hm}
+        cells[(plant, "Total Crude Steel")] = {"app": cs, "op": cs + 1.4}
+        cells[(plant, "Saleable Steel")] = {"app": ss, "op": ss + 5}
+    return cells
+
+
+def test_plant_header_and_total_remarks_are_filled_from_the_database():
+    out = _compute(_plant_cells())
+    assert out["BSP.hdr"]["remarks"] == "APP (HM:577; CS:564; SS:506)"
+    assert out["BSP.total"]["remarks"] == "OP (HM:577; CS:565; SS:511)"
+    assert out["BSP.hdr"]["remarks_auto"] == out["BSP.hdr"]["remarks"]
+    assert out["G.5isp"]["remarks"] == "APP (HM:751; CS:723; SS:657)\nOP (HM:751; CS:726; SS:667)"
+    assert out["BSP.wire_rods"]["remarks"] is None and out["BSP.wire_rods"]["remarks_auto"] is None
+
+
+def test_typed_remark_replaces_the_auto_text_and_blank_does_not():
+    out = _compute(_plant_cells(), manual={"BSP.hdr": {"remarks": "Own text"}, "BSP.total": {"remarks": "  "}})
+    assert out["BSP.hdr"]["remarks"] == "Own text" and out["BSP.hdr"]["remarks_auto"].startswith("APP (HM:577")
+    assert out["BSP.total"]["remarks"].startswith("OP (HM:577")
+
+
+def test_no_plan_data_means_no_auto_remark_and_a_missing_figure_is_left_out():
+    assert _compute()["BSP.hdr"]["remarks"] is None
+    cells = {("BSP", "Hot Metal"): {"app": 577, "op": 577}}
+    assert _compute(cells)["BSP.hdr"]["remarks"] == "APP (HM:577)"

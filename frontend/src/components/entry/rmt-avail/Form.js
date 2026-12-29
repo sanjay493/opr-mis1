@@ -146,7 +146,7 @@ function RmtAvailInner() {
   return (
     <EntryPage
       title="RMT Availability — Saleable Steel production plan and availability"
-      description="APP, Operating Plan and IPT come from the database (shaded). Type Export, PS+IC, Stock and remarks; Availability and the totals are calculated. APP / OP can be typed only for a product the database has no plan for."
+      description="APP, Operating Plan and IPT come from the database (shaded), and so does the grey APP / OP text of each plant (kept unless you type your own remark). Type Export, PS+IC, Stock and remarks; Availability and the totals are calculated. APP / OP can be typed only for a product the database has no plan for."
     >
       <RmtViews active="availability" />
       <ContextBar actions={(
@@ -181,7 +181,9 @@ function RmtAvailInner() {
             <tbody>
               {calc.map((r) => {
                 const remarks = (
-                  <textarea className={e.textarea} rows={1} value={cell(r.key).remarks} aria-label={`${r.label} remarks`}
+                  <textarea className={e.textarea} rows={r.remarks_auto?.includes('\n') ? 2 : 1} value={cell(r.key).remarks}
+                            placeholder={r.remarks_auto || undefined} title={r.remarks_auto ? 'Filled from the database unless you type your own' : undefined}
+                            aria-label={`${r.label} remarks`}
                             onChange={(ev) => setField(r.key, 'remarks', ev.target.value)} />
                 );
                 if (r.kind === 'plant') {

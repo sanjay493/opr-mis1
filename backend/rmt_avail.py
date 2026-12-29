@@ -127,18 +127,55 @@ def _mapped(cells, plant, items, key):
     return _sum(vals)
 
 
+# the plant-level items the auto remark quotes, as the sheet's "APP (HM:577; CS:564; SS:506)"
+_AUTO_ITEMS = (("HM", "Hot Metal"), ("CS", "Total Crude Steel"), ("SS", "Saleable Steel"))
+_FIVE = ("BSP", "DSP", "RSP", "BSL", "ISP")
+
+
+def _auto_line(cells: dict, plants, key: str):
+    """'APP (HM:577; CS:564; SS:506)' / 'OP (...)' summed over `plants`; a figure
+    with no value is left out, None when none has one. For several plants an OP is
+    left out while a plant with an APP has no OP (as rmt_plan's totals)."""
+    parts = []
+    for tag, item in _AUTO_ITEMS:
+        got = [cells.get((p, item), {}) for p in plants]
+        if key == "op" and len(plants) > 1 and any(g.get("app") and g.get("op") is None for g in got):
+            continue
+        v = _sum([_num(g.get(key)) for g in got])
+        if v is not None:
+            parts.append(f"{tag}:{round(v)}")
+    return f"{key.upper()} ({'; '.join(parts)})" if parts else None
+
+
+def _auto_remark(spec: dict, cells: dict):
+    """The default remark of a plant header (APP), plant subtotal (OP), and the
+    5 ISPs / SAIL rows (both lines); None for other rows."""
+    key, plant = spec["key"], spec["plant"]
+    if spec["kind"] == "plant":
+        return _auto_line(cells, [plant], "app")
+    if spec["kind"] == "subtotal":
+        return _auto_line(cells, [plant], "op")
+    if key in ("G.5isp", "G.sail"):
+        plants = _FIVE if key == "G.5isp" else ALL_PLANTS
+        lines = [_auto_line(cells, plants, k) for k in ("app", "op")]
+        return "\n".join(x for x in lines if x) or None
+    return None
+
+
 def compute(cells: dict, ipt: dict, manual: dict) -> list:
     """The report rows: cells {(plant, item): {"app", "op"}} ('000 T), ipt
     {plant: '000 T leaving as semis}, manual rmisc.rmt_avail_manual()'s dict.
     Each row: key, kind, label, app, op, ipt, export_qty, ps_ic, stock, avail,
-    remarks, app_mapped / op_mapped (value came from the database), op_is_app
+    remarks (typed, else remarks_auto: plant APP / OP text from the database), app_mapped / op_mapped (value came from the database), op_is_app
     (no OP anywhere, so OP = APP as the sheet does)."""
     out = {}
     for spec in ROWS:
         key, kind = spec["key"], spec["kind"]
         typed = manual.get(key) or {}
+        auto = _auto_remark(spec, cells)
         row = {"key": key, "kind": kind, "label": spec["label"], "plant": spec["plant"],
-               "remarks": typed.get("remarks"), "app": None, "op": None, "ipt": None,
+               "remarks": (typed.get("remarks") or "").strip() and typed["remarks"] or auto, "remarks_auto": auto,
+               "app": None, "op": None, "ipt": None,
                "export_qty": None, "ps_ic": None, "stock": None, "avail": None,
                "app_mapped": False, "op_mapped": False, "op_is_app": False,
                "editable": kind == "item", "has_stock": spec.get("avail") == "net_stock"}
