@@ -66,7 +66,7 @@ V2_ONLY_TABLES = {
     "rail_loading_monthly", "rail_prod_despatch_monthly",
     "rake_despatch_history", "rake_despatch_month", "rake_despatch_type",
     "rake_despatch_upload", "rake_export_despatch", "rake_slab_despatch",
-    "rmt_ipt_row", "rmt_month", "rmt_plan_note", "rmt_stock_row",
+    "rmt_ipt_row", "rmt_month", "rmt_plan_note", "rmt_stock_row", "rmt_avail_row",
     "unique_activity", "unique_activity_tag",
     "worklog_job_skip", "major_unit_daily_history", "special_steel_ipt_actual", "api_key", "abp_plan_version",
 }

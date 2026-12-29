@@ -1218,6 +1218,45 @@ def save_rmt_plan_manual(month, stock_as_on, note, notes, ipt, stock, user):
                             {"notes": len(notes), "ipt": len(ipt), "stock": len(stock)})
 
 
+_RMT_AVAIL_COLS = ("export_qty", "ps_ic", "stock", "app_typed", "op_typed", "remarks")
+
+
+def rmt_avail_manual(month):
+    """The month's typed RMT Availability cells: {row_key: {export_qty, ps_ic,
+    stock, app_typed, op_typed, remarks}}; None when nothing is saved."""
+    with rc.cursor() as cur:
+        cur.execute("SELECT row_key, export_qty, ps_ic, stock, app_typed, op_typed, remarks "
+                    "FROM rmt_avail_row WHERE report_month = %s ORDER BY row_key", (month,))
+        rows = cur.fetchall()
+    if not rows:
+        return None
+    return {r[0]: dict(zip(_RMT_AVAIL_COLS, r[1:])) for r in rows}
+
+
+def save_rmt_avail_manual(month, rows, user):
+    """Replace the month's RMT Availability rows (rows: dicts of row_key plus
+    rmt_avail_manual's value keys)."""
+    month = _keys.fit_month(month)
+    _keys.check_month(month)
+    for r in rows:
+        _keys.fits("row_key", r["row_key"], 32, nullable=False)
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        _ver.bump(cur)
+        _keys.ensure_month(cur, month, bump=False)
+        cur.execute("DELETE FROM rmt_avail_row WHERE report_month = %s", (month,))
+        if rows:
+            cur.executemany("INSERT INTO rmt_avail_row (report_month, row_key, export_qty, ps_ic, stock,"
+                            " app_typed, op_typed, remarks) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                            [(month, r["row_key"], *(r.get(k) for k in _RMT_AVAIL_COLS)) for r in rows])
+        conn.commit()
+    finally:
+        conn.close()
+    activity_context.record(f"rmt_avail/{month}", None, {"rows": len(rows), "by": user})
+
+
+
 # ── abp_plan_version (abp_plan, api_abp_plan) ───────────────────────────────
 # v2-only: the versions of each plant's ABP plan. inputs is abp_plan.py's JSON
 # object as text. updated_at (microseconds) doubles as the save token.

@@ -1447,6 +1447,25 @@ CREATE TABLE rmt_stock_row (
     CONSTRAINT fk_rmt_stock_month FOREIGN KEY (report_month) REFERENCES cal_month (report_month)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- v2-only. The typed cells of the RMT "Saleable Steel production plan and availability"
+-- report (/data-entry/production-techno?tab=rmt-avail): Export, PS+IC, Stock, remarks, and an
+-- APP / OP only for a row the database has none for. row_key is the row id in rmt_avail.py
+-- (not an FK). The APP, OP and IPT columns are read from production_monthly,
+-- production_op_monthly and ipt_monthly. A save replaces the month's rows.
+CREATE TABLE rmt_avail_row (
+    report_month CHAR(7)      NOT NULL,
+    row_key      VARCHAR(32)  NOT NULL,
+    export_qty   DOUBLE       NULL,
+    ps_ic        DOUBLE       NULL,
+    stock        DOUBLE       NULL,
+    app_typed    DOUBLE       NULL,
+    op_typed     DOUBLE       NULL,
+    remarks      TEXT         NULL,
+    -- repo.misc.rmt_avail_manual, save_rmt_avail_manual
+    PRIMARY KEY (report_month, row_key),
+    CONSTRAINT fk_rmt_avail_month FOREIGN KEY (report_month) REFERENCES cal_month (report_month)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- v2-only. One version of a plant's ABP plan for an FY (/reports/abp?tab=abp-plan):
 -- only the typed inputs (abp_plan.py's shape); every result is calculated. The
 -- selected version feeds the BF / SMS / balance tabs and the plan columns.
