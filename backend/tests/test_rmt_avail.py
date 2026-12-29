@@ -92,3 +92,41 @@ def test_every_key_is_unique_and_form_keys_are_the_editable_rows():
     assert len(keys) == len(set(keys))
     assert "BSP.wire_rods" in rmt_avail.form_keys() and "BSP.total" in rmt_avail.form_keys()
     assert "G.sail" in rmt_avail.form_keys()      # remarks can be typed on every row
+
+
+# ── API ──────────────────────────────────────────────────────────────────────
+import io
+
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def tc(mysql_db, monkeypatch):
+    import main
+    monkeypatch.setattr(main, "_is_gated", lambda method, path: False)
+    return TestClient(main.app, raise_server_exceptions=False)
+
+
+def test_save_then_form_returns_typed_values(tc):
+    body = {"month": "2026-11", "rows": [{"row_key": "BSP.wire_rods", "ps_ic": 3, "remarks": " note "},
+                                        {"row_key": "BSP.mm"}]}
+    assert tc.post("/api/rmt-avail", json=body).json() == {"status": "ok", "rows": 1}   # empty row dropped
+    rows = {r["key"]: r for r in tc.get("/api/rmt-avail/form?month=2026-11").json()["rows"]}
+    assert rows["BSP.wire_rods"]["typed"]["ps_ic"] == 3 and rows["BSP.wire_rods"]["typed"]["remarks"] == "note"
+    assert rows["BSP.wire_rods"]["ps_ic"] == 3
+
+
+def test_unknown_row_and_bad_month_are_400(tc):
+    assert tc.post("/api/rmt-avail", json={"month": "2026-11", "rows": [{"row_key": "NOPE"}]}).status_code == 400
+    assert tc.get("/api/rmt-avail?month=2026-13").status_code == 400
+
+
+def test_xlsx_download_has_title_and_rows(tc):
+    from openpyxl import load_workbook
+    tc.post("/api/rmt-avail", json={"month": "2026-11", "rows": [{"row_key": "BSP.wire_rods", "ps_ic": 3}]})
+    r = tc.get("/api/rmt-avail/xlsx?month=2026-11")
+    assert r.status_code == 200 and "RMT_Availability_2026-11.xlsx" in r.headers["content-disposition"]
+    ws = load_workbook(io.BytesIO(r.content)).active
+    assert "Nov'26" in ws["B1"].value
+    labels = [c.value for c in ws["B"]]
+    assert "Wire Rods" in labels and "SAIL (Total)" in labels

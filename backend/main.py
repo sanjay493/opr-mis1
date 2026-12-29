@@ -485,6 +485,7 @@ from api_mills_performance import router as mills_performance_router
 from api_bf_report import router as bf_report_router
 from api_mines_performance import router as mines_performance_router
 from api_rmt_plan import router as rmt_plan_router
+from api_rmt_avail import router as rmt_avail_router
 from api_cost_production import router as cost_production_router
 from api_mines_group_wise import router as mines_group_wise_router
 from api_mines_sales_booking import router as mines_sales_booking_router
@@ -1066,6 +1067,7 @@ app.include_router(mills_performance_router)
 app.include_router(bf_report_router)
 app.include_router(mines_performance_router)
 app.include_router(rmt_plan_router)
+app.include_router(rmt_avail_router)
 app.include_router(cost_production_router)
 app.include_router(mines_group_wise_router)
 app.include_router(mines_sales_booking_router)

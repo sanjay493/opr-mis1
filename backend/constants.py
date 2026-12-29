@@ -127,6 +127,12 @@ PAGE_MODULES = {
             ("POST", "/api/rmt-plan", False),
         ],
     },
+    "rmt_avail": {
+        "label": "RMT Availability (Saleable Steel plan and availability)",
+        "routes": [
+            ("POST", "/api/rmt-avail", False),
+        ],
+    },
     "abp_plan": {
         "label": "ABP Plan (plant plan versions)",
         "routes": [
