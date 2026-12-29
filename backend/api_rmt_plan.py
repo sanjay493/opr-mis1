@@ -88,7 +88,7 @@ def rmt_plan_json(month: str = Query(...)):
 @router.get("/form")
 def rmt_plan_form(month: str = Query(...)):
     _check_month(month)
-    return {**rmt_plan.manual_form(month),
+    return {**rmt_plan.manual_form(month), "mapped_notes": rmt_plan.mapped_notes(month),
             "sections": [{"key": k, "label": label, "rows": rows} for k, label, rows in rmt_plan.form_rows()]}
 
 

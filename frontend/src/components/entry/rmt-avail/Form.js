@@ -11,6 +11,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const NUM_FIELDS = ['export_qty', 'ps_ic', 'stock', 'app_typed', 'op_typed'];
 const FIELDS = [...NUM_FIELDS, 'remarks'];
 const SHADE = { background: 'rgba(127, 127, 127, 0.08)' };
+const WRAP = { whiteSpace: 'normal', lineHeight: 1.25, verticalAlign: 'bottom' };   // headings wrap inside the fixed columns
 
 // The sheet is prepared for the month being planned, so open on next month.
 function nextMonth() {
@@ -174,11 +175,15 @@ function RmtAvailInner() {
       {loading ? (!error && <Loading />) : (
         <Section title={data.title} actions={<MarkTools targetRef={markTarget} />}
                  sub="Unit: '000 T. Availability = Operating Plan − Export − PS+IC − IPT (RSP and BSL rows also add Stock). Select part of a remark and click Bold or a colour; each plant's Saleable Steel remark collects its mills' remarks.">
-          <table className={e.table}>
+          <table className={e.table} style={{ tableLayout: 'fixed', minWidth: 1100 }}>
+            <colgroup>
+              {['16%', '6.5%', '8%', '8.5%', '6.5%', '6.5%', '5%', '7%', 'auto'].map((w, i) => <col key={i} style={{ width: w }} />)}
+            </colgroup>
             <thead>
-              <tr>
-                <th>Item</th><th style={SHADE}>APP</th><th style={SHADE}>Operating Plan</th><th>Availability for Home sales</th>
-                <th>Export</th><th>PS+IC</th><th style={SHADE}>IPT</th><th>Stock avail for Sales</th><th>Remarks</th>
+              <tr style={{ whiteSpace: 'normal' }}>
+                <th style={WRAP}>Item</th><th style={{ ...WRAP, ...SHADE }}>APP</th><th style={{ ...WRAP, ...SHADE }}>Operating Plan</th>
+                <th style={WRAP}>Availability for Home sales</th><th style={WRAP}>Export</th><th style={WRAP}>PS+IC</th>
+                <th style={{ ...WRAP, ...SHADE }}>IPT</th><th style={WRAP}>Stock avail for Sales</th><th style={WRAP}>Remarks</th>
               </tr>
             </thead>
             <tbody>

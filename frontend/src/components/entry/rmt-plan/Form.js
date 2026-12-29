@@ -178,12 +178,15 @@ function RmtPlanInner() {
                     <tr className={e.subRow}><td colSpan={2}>{s.label}</td></tr>
                     {s.rows.map((r) => {
                       const n = note(s.key, r);
+                      const mapped = data.mapped_notes?.[`${s.key}|${r}`];   // Saleable Steel: from the Availability mills
                       return (
                         <tr key={r}>
                           <td className={e.itemCell}>{r}</td>
                           <td>
-                            <RemarkBox value={n.remarks} rows={n.remarks.includes('\n') || n.remarks.length > 90 ? 3 : 1}
+                            <RemarkBox value={n.remarks} rows={Math.min(6, (n.remarks || mapped || '').split('\n').length + (n.remarks.length > 90 ? 2 : 0))}
                                        label={`${s.label} remarks for ${r}`} targetRef={markTarget}
+                                       placeholder={mapped}
+                                       title={mapped ? 'Collected from the mills\' remarks on the Availability page, unless you type your own' : undefined}
                                        set={(v) => setNote(s.key, r, 'remarks', v)} />
                           </td>
                         </tr>

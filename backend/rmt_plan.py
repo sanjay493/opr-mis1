@@ -121,6 +121,16 @@ def coal_basis(month: str) -> dict:
     return out
 
 
+def mapped_notes(month: str) -> dict:
+    """{"SS|<plant>": text}: the Saleable Steel remark of each plant, collected
+    from the remarks typed on that plant's mill rows in the Availability form
+    (rmt_avail). Shown unless a remark is typed on the plan's own row."""
+    import rmt_avail   # lazy: rmt_avail imports this module
+    plants = [r for r in PAGE1[2][3] if r not in TOTALS]
+    by_plant = rmt_avail.mill_remarks_by_plant(rmisc.rmt_avail_manual(month) or {})
+    return {f"SS|{p}": by_plant[p] for p in plants if p in by_plant}
+
+
 def generate(month: str) -> dict:
     prev = month_utils.shift_month(month, -1)
     ly = month_utils.shift_month(month, -12)
@@ -129,8 +139,15 @@ def generate(month: str) -> dict:
     manual = rmisc.rmt_plan_manual(month) or {}
     notes = {(n["section"], n["row_label"]): n for n in manual.get("notes", [])}
 
+    mapped = mapped_notes(month)
+
     def note(section, row):
         return notes.get((section, row), {})
+
+    def remarks(section, row):
+        """The typed remark, else (Saleable Steel) the mills' remarks from Availability."""
+        typed = note(section, row).get("remarks")
+        return typed if (typed or "").strip() else mapped.get(f"{section}|{row}")
 
     page1 = []
     for key, label, item, rows in PAGE1:
@@ -147,7 +164,7 @@ def generate(month: str) -> dict:
                 "prev_app": p_app, "prev_op": p_op, "prev_mrate": m_rate,
                 "ful_app": _pct(m_rate, p_app), "ful_op": _pct(m_rate, p_op),
                 "app": app, "app_tpd": _tpd(app, days), "op": op, "op_tpd": _tpd(op, days),
-                "remarks": note(key, r).get("remarks"),
+                "remarks": remarks(key, r),
             })
         page1.append({"key": key, "label": label, "rows": out})
 

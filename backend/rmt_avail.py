@@ -239,3 +239,17 @@ def generate(month: str, manual: dict | None = None) -> dict:
         manual = rmisc.rmt_avail_manual(month) or {}
     return {"month": month, "title": f"SAIL : Saleable Steel production plan and availability -{mon_label(month)}",
             "unit": "Unit:'000T", "rows": compute(_cells(month), _ipt_by_plant(month), manual)}
+
+
+def mill_remarks_by_plant(manual: dict) -> dict:
+    """{plant: the remarks typed on that plant's mill rows, in row order, one per
+    line} from rmt_avail_manual()'s dict; blank remarks and the totals are left out.
+    The RMT Production Plan's Saleable Steel remarks are mapped from this."""
+    out = {}
+    for spec in ROWS:
+        if spec["kind"] != "item":
+            continue
+        text = ((manual.get(spec["key"]) or {}).get("remarks") or "").strip()
+        if text:
+            out.setdefault(spec["plant"], []).append(text)
+    return {plant: "\n".join(parts) for plant, parts in out.items()}

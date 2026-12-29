@@ -218,3 +218,33 @@ def test_remark_formatting_reaches_excel_and_pdf(tc):
     assert any(isinstance(v, CellRichText) and "w.e.f 17.10.25" in str(v) and "**" not in str(v) for v in cells)
     html = rmt_avail_pdf.build_html(tc.get("/api/rmt-avail?month=2026-11").json(), {})
     assert "<b>w.e.f 17.10.25</b>" in html and 'class="rk-red"' in html
+
+
+# ── RMT Production Plan: Saleable Steel remarks come from the mills' remarks here ──
+import rmt_plan
+
+
+def test_mill_remarks_by_plant_concatenates_in_row_order():
+    got = rmt_avail.mill_remarks_by_plant({"DSP.mm": {"remarks": "MM note"}, "DSP.msm": {"remarks": " MSM **x** "},
+                                           "DSP.wheel": {"remarks": "  "}, "BSP.mm": {"remarks": "BSP mm"},
+                                           "DSP.total": {"remarks": "not a mill"}})
+    assert got == {"DSP": "MSM **x**\nMM note", "BSP": "BSP mm"}
+
+
+def test_plan_saleable_steel_remarks_are_mapped_from_the_availability_mills(mysql_db):
+    rmisc.save_rmt_avail_manual("2026-11", [_row("DSP.msm", remarks="MSM: C/R from 06.01.27"),
+                                           _row("DSP.mm", remarks="MM note"), _row("RSP.npm", remarks="NPM note")], None)
+    page = {s["key"]: {r["row"]: r["remarks"] for r in s["rows"]} for s in rmt_plan.generate("2026-11")["page1"]}
+    assert page["SS"]["DSP"] == "MSM: C/R from 06.01.27\nMM note" and page["SS"]["RSP"] == "NPM note"
+    assert page["SS"]["BSP"] is None and page["CS"]["DSP"] is None and page["HM"]["DSP"] is None
+    # a remark typed on the plan's own Saleable Steel row wins; blank does not
+    rmisc.save_rmt_plan_manual("2026-11", None, None, [{"section": "SS", "row_label": "DSP", "remarks": "Own"},
+                                                        {"section": "SS", "row_label": "RSP", "remarks": "  "}], [], [], None)
+    page = {s["key"]: {r["row"]: r["remarks"] for r in s["rows"]} for s in rmt_plan.generate("2026-11")["page1"]}
+    assert page["SS"]["DSP"] == "Own" and page["SS"]["RSP"] == "NPM note"
+
+
+def test_plan_form_lists_the_mapped_saleable_steel_remarks(tc):
+    rmisc.save_rmt_avail_manual("2026-11", [_row("DSP.msm", remarks="MSM note")], None)
+    body = tc.get("/api/rmt-plan/form?month=2026-11").json()
+    assert body["mapped_notes"] == {"SS|DSP": "MSM note"}
