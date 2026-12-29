@@ -179,3 +179,42 @@ def test_no_plan_data_means_no_auto_remark_and_a_missing_figure_is_left_out():
     assert _compute()["BSP.hdr"]["remarks"] is None
     cells = {("BSP", "Hot Metal"): {"app": 577, "op": 577}}
     assert _compute(cells)["BSP.hdr"]["remarks"] == "APP (HM:577)"
+
+
+# ── Saleable Steel remark = the plant's mill remarks, concatenated ──────────
+
+def test_subtotal_remark_is_the_op_line_then_the_mills_remarks_in_order():
+    manual = {"DSP.msm": {"remarks": "MSM **note**"}, "DSP.mm": {"remarks": " MM note "},
+              "DSP.wheel": {"remarks": "  "}, "BSP.mm": {"remarks": "other plant"}}
+    out = _compute(_plant_cells(), manual=manual)
+    assert out["DSP.total"]["remarks"] == "OP (HM:174; CS:160; SS:156)\nMSM **note**\nMM note"
+    assert out["DSP.total"]["remarks_auto"] == out["DSP.total"]["remarks"]
+    assert out["BSP.total"]["remarks"] == "OP (HM:577; CS:565; SS:511)\nother plant"
+
+
+def test_subtotal_remark_without_plan_data_is_just_the_mills_and_typed_wins():
+    out = _compute(manual={"DSP.msm": {"remarks": "MSM note"}, "DSP.mm": {"remarks": "MM note"}})
+    assert out["DSP.total"]["remarks"] == "MSM note\nMM note"
+    out = _compute(manual={"DSP.msm": {"remarks": "MSM note"}, "DSP.total": {"remarks": "Own"}})
+    assert out["DSP.total"]["remarks"] == "Own" and out["DSP.total"]["remarks_auto"] == "MSM note"
+    assert _compute()["DSP.total"]["remarks"] is None
+
+
+def test_spu_jagdishpur_and_sm_map_from_the_database_but_kandrori_has_no_item():
+    out = _compute({("DSP", "SPU Jagdishpur"): {"app": 10, "op": 10}, ("DSP", "SM"): {"app": 9, "op": 9}})
+    assert (out["DSP.spu_j"]["app"], out["DSP.spu_j"]["op"], out["DSP.spu_j"]["app_mapped"]) == (10, 10, True)
+    assert out["DSP.sm"]["app_mapped"] is True
+    assert out["DSP.spu_k"]["app"] is None and out["DSP.spu_k"]["app_mapped"] is False
+
+
+def test_remark_formatting_reaches_excel_and_pdf(tc):
+    import rmt_avail_pdf
+    from openpyxl import load_workbook
+    from openpyxl.cell.rich_text import CellRichText
+    tc.post("/api/rmt-avail", json={"month": "2026-11", "rows": [
+        {"row_key": "DSP.msm", "remarks": "Closed **w.e.f 17.10.25** [red]urgent[/red]"}]})
+    ws = load_workbook(io.BytesIO(tc.get("/api/rmt-avail/xlsx?month=2026-11").content), rich_text=True).active
+    cells = [c.value for c in ws["J"] if c.value]
+    assert any(isinstance(v, CellRichText) and "w.e.f 17.10.25" in str(v) and "**" not in str(v) for v in cells)
+    html = rmt_avail_pdf.build_html(tc.get("/api/rmt-avail?month=2026-11").json(), {})
+    assert "<b>w.e.f 17.10.25</b>" in html and 'class="rk-red"' in html

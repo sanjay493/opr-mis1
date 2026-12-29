@@ -5,7 +5,7 @@ a sheet taller than the page is zoomed out to fit (_FIT_JS below)."""
 from html import escape
 
 from plant_performance_pdf import _fonts
-from rmt_plan_pdf import _MARGIN, _PRINT_H, _PRINT_W
+from rmt_plan_pdf import _MARGIN, _PRINT_H, _PRINT_W, rich
 
 # Zoom the sheet out until it fits one page, widening it by the same factor so the
 # table still spans the printable width (a plain zoom would leave it narrower).
@@ -31,7 +31,7 @@ def build_html(data: dict, colors: dict) -> str:
     for r in data["rows"]:
         kind = r["kind"]
         label = escape(r["label"])
-        remarks = escape(r["remarks"] or "").replace("\n", "<br>")
+        remarks = rich(r["remarks"])   # **bold** / [blue]…[/blue] marks as the RMT plan prints them
         if kind == "plant":
             rows.append(f'<tr class="plant"><td class="it">{label}</td>{"<td></td>" * 7}<td class="rm">{remarks}</td></tr>')
             continue
@@ -60,6 +60,9 @@ def build_html(data: dict, colors: dict) -> str:
   td.rm {{ font-size: 6.8pt; text-align: left; }}
   th.app, td.app {{ background: {c("perf_app_bg", "#FFF2CC")}; }}
   th.op, td.op {{ background: {c("rmt_op_bg", "#DDEBF7")}; }}
+  .rk-blue {{ color: {c("rmt_remark_blue", "#0070C0")}; }}
+  .rk-red {{ color: {c("rmt_remark_red", "#FF0000")}; }}
+  .rk-brown {{ color: {c("rmt_remark_brown", "#B7410E")}; }}
   tr.plant td {{ font-weight: 700; background: {c("rmt_header_bg", "#E2E8F0")}; }}
   tr.subtotal td, tr.group td {{ font-weight: 700; }}
 """

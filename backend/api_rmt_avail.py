@@ -18,7 +18,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 import rmt_avail
-from api_rmt_plan import _check_month, _clean, _user_email
+from api_rmt_plan import _check_month, _clean, _user_email, _xl_rich
 from colors_loader import load_colors_config
 from repo import misc as rmisc
 
@@ -125,7 +125,7 @@ def _workbook(data: dict) -> bytes:
             for c, k in enumerate(VALUE_KEYS, start=3):
                 if row[k] is not None:
                     ws.cell(r, c, round(row[k], 3)).number_format = "0.0"
-        ws.cell(r, 10, (row["remarks"] or "").replace("\r\n", "\n")).alignment = wrap
+        ws.cell(r, 10, _xl_rich(row["remarks"], colors)).alignment = wrap
         for c in range(2, 11):
             cell = ws.cell(r, c)
             cell.border = border

@@ -57,12 +57,12 @@ _item("BSP.plates", "BSP", "Plates", ["PLATEMILL"])
 _item("BSP.semis", "BSP", "Semis Total", ["Saleable Semis"], ipt=True)
 _total("BSP")
 _plant("DSP", "DURGAPUR STEEL PLANT (DSP)")
-_item("DSP.sm", "DSP", "Med Structurals (SM)", avail="op")
+_item("DSP.sm", "DSP", "Med Structurals (SM)", ["SM"], avail="op")
 _item("DSP.msm", "DSP", "Med Structurals (MSM)", ["MSM"], avail="op")
 _item("DSP.mm", "DSP", "Round & bars (MM)", ["MM"], avail="op")
 _item("DSP.wheel", "DSP", "Wheel & Axle", ["WAP"], avail="op")
 _item("DSP.spu_k", "DSP", "SPU Kandrori", avail="op")
-_item("DSP.spu_j", "DSP", "SPU Jagdishpur", avail="op")
+_item("DSP.spu_j", "DSP", "SPU Jagdishpur", ["SPU Jagdishpur"], avail="op")
 _item("DSP.semis", "DSP", "Semis", ["Saleable Semis"], ipt=True)
 _total("DSP")
 _plant("RSP", "ROURKELA STEEL PLANT (RSP)")
@@ -203,6 +203,11 @@ def compute(cells: dict, ipt: dict, manual: dict) -> list:
             parts = [out[s["key"]] for s in ROWS if s["kind"] == "item" and s["plant"] == spec["plant"] and s["in_total"]]
             for c in SUM_COLS:
                 row[c] = _sum([p[c] for p in parts])
+            # Saleable Steel remark: the OP text, then every mill's remark of the plant in row order
+            mills = [out[s["key"]]["remarks"] for s in ROWS if s["kind"] == "item" and s["plant"] == spec["plant"]]
+            row["remarks_auto"] = "\n".join(x.strip() for x in [auto, *mills] if x and x.strip()) or None
+            if not (typed.get("remarks") or "").strip():
+                row["remarks"] = row["remarks_auto"]
         elif kind == "group":
             for c in SUM_COLS:
                 vals = [(-1 if sign == "-" else 1, out[k][c]) for sign, k in spec["terms"] if out[k][c] is not None]

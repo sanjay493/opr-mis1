@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import RequireEditor from '@/components/RequireEditor';
 import { EntryPage, ContextBar, Field, Section, Status, Loading, SaveButton, cellClass, entryStyles as e, wb } from '../EntryUI';
 import RmtViews from './RmtViews';
+import { MarkTools, RemarkBox } from '../RemarkTools';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -61,6 +62,7 @@ function RmtAvailInner() {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState(null);
   const seq = useRef(0);
+  const markTarget = useRef(null); // the remark textarea MarkTools acts on
 
   const reportMonth = `${year}-${month}`;
   const monthLabel = `${MONTHS[Number(month) - 1]} ${year}`;
@@ -170,7 +172,8 @@ function RmtAvailInner() {
       {error && <Status status={{ type: 'error', text: `Could not load: ${error}` }} />}
 
       {loading ? (!error && <Loading />) : (
-        <Section title={data.title} sub="Unit: '000 T. Availability = Operating Plan − Export − PS+IC − IPT (RSP and BSL rows also add Stock).">
+        <Section title={data.title} actions={<MarkTools targetRef={markTarget} />}
+                 sub="Unit: '000 T. Availability = Operating Plan − Export − PS+IC − IPT (RSP and BSL rows also add Stock). Select part of a remark and click Bold or a colour; each plant's Saleable Steel remark collects its mills' remarks.">
           <table className={e.table}>
             <thead>
               <tr>
@@ -180,11 +183,11 @@ function RmtAvailInner() {
             </thead>
             <tbody>
               {calc.map((r) => {
+                const shown = cell(r.key).remarks || r.remarks_auto || '';
                 const remarks = (
-                  <textarea className={e.textarea} rows={r.remarks_auto?.includes('\n') ? 2 : 1} value={cell(r.key).remarks}
-                            placeholder={r.remarks_auto || undefined} title={r.remarks_auto ? 'Filled from the database unless you type your own' : undefined}
-                            aria-label={`${r.label} remarks`}
-                            onChange={(ev) => setField(r.key, 'remarks', ev.target.value)} />
+                  <RemarkBox value={cell(r.key).remarks} rows={Math.min(6, shown.split('\n').length)} label={`${r.label} remarks`}
+                             targetRef={markTarget} set={(v) => setField(r.key, 'remarks', v)} placeholder={r.remarks_auto}
+                             title={r.remarks_auto ? 'Filled from the database (and the mills\' remarks) unless you type your own' : undefined} />
                 );
                 if (r.kind === 'plant') {
                   return (

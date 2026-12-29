@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import RequireEditor from '@/components/RequireEditor';
 import { EntryPage, ContextBar, Field, Section, Status, Loading, SaveButton, cellClass, entryStyles as e, wb } from '../EntryUI';
-import { REMARK_COLORS, Rich, plain, wrapSelection, clearSelection } from '../../reports/rmt-plan/rich';
+import { MarkTools, RemarkBox } from '../RemarkTools';
 import RmtViews from '../rmt-avail/RmtViews';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '';
@@ -54,44 +54,6 @@ function RowButtons({ i, n, onMove, onDelete }) {
       <button type="button" className={wb.iconBtn} title="Move down" disabled={i === n - 1} onClick={() => onMove(i, 1)}>↓</button>
       <button type="button" className={wb.iconBtn} title="Delete row" onClick={() => onDelete(i)}>✕</button>
     </div>
-  );
-}
-
-// Bold / colour buttons for the remark textarea last focused (`targetRef`:
-// a ref to { el, set }). onMouseDown keeps the textarea's selection.
-function MarkTools({ targetRef }) {
-  const apply = (fn) => {
-    const t = targetRef.current;
-    if (t?.el.isConnected) fn(t.el, t.set);
-  };
-  const keep = (ev) => ev.preventDefault();
-  return (
-    <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
-      <span className={wb.muted} style={{ fontSize: 12 }}>Selected text:</span>
-      <button type="button" className={`${wb.btn} ${wb.btnSm}`} title="Bold (**…**)" onMouseDown={keep}
-              onClick={() => apply((el, set) => wrapSelection(el, '**', '**', set))}><b>B</b></button>
-      {Object.entries(REMARK_COLORS).map(([k, c]) => (
-        <button key={k} type="button" className={`${wb.btn} ${wb.btnSm}`} title={`${c.label} ([${k}]…[/${k}])`} onMouseDown={keep}
-                style={{ color: c.hex, fontWeight: 600 }}
-                onClick={() => apply((el, set) => wrapSelection(el, `[${k}]`, `[/${k}]`, set))}>{c.label}</button>
-      ))}
-      <button type="button" className={`${wb.btn} ${wb.btnSm}`} title="Remove bold / colour from the selection (or the whole remark)" onMouseDown={keep}
-              onClick={() => apply(clearSelection)}>Clear</button>
-    </div>
-  );
-}
-
-// A remark textarea, with a preview of how it prints once it has marks.
-function RemarkBox({ value, rows, label, set, targetRef }) {
-  return (
-    <>
-      <textarea className={e.textarea} rows={rows} value={value} aria-label={label}
-                onFocus={(ev) => { targetRef.current = { el: ev.target, set }; }}
-                onChange={(ev) => set(ev.target.value)} />
-      {value !== plain(value) && (
-        <div style={{ fontSize: 12, padding: '2px 4px', lineHeight: 1.4 }}><Rich text={value} /></div>
-      )}
-    </>
   );
 }
 
