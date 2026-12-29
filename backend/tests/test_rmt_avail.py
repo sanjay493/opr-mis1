@@ -130,3 +130,11 @@ def test_xlsx_download_has_title_and_rows(tc):
     assert "Nov'26" in ws["B1"].value
     labels = [c.value for c in ws["B"]]
     assert "Wire Rods" in labels and "SAIL (Total)" in labels
+
+
+def test_pdf_is_one_page(tc):
+    import pypdfium2
+    tc.post("/api/rmt-avail", json={"month": "2026-11", "rows": [{"row_key": "BSP.wire_rods", "remarks": "UTS-90 <b>"}]})
+    r = tc.get("/api/rmt-avail/pdf?month=2026-11")
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")
+    assert len(pypdfium2.PdfDocument(r.content)) == 1
