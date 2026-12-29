@@ -138,3 +138,12 @@ def test_pdf_is_one_page(tc):
     r = tc.get("/api/rmt-avail/pdf?month=2026-11")
     assert r.status_code == 200 and r.content.startswith(b"%PDF")
     assert len(pypdfium2.PdfDocument(r.content)) == 1
+
+
+def test_preview_calculates_without_saving(tc):
+    body = {"month": "2026-11", "rows": [{"row_key": "RSP.npm", "app_typed": 107, "ps_ic": 1, "stock": 2}]}
+    rows = {r["key"]: r for r in tc.post("/api/rmt-avail/preview", json=body).json()["rows"]}
+    assert rows["RSP.npm"]["app"] == 107 and rows["RSP.npm"]["avail"] == pytest.approx(107 + 2 - 1)
+    assert rows["RSP.npm"]["has_stock"] and rows["RSP.npm"]["editable"]
+    assert tc.get("/api/rmt-avail/form?month=2026-11").json()["rows"][0]["kind"] == "plant"
+    assert rmisc.rmt_avail_manual("2026-11") is None            # nothing was saved

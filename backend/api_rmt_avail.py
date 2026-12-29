@@ -62,9 +62,8 @@ def rmt_avail_form(month: str = Query(...)):
     return data
 
 
-@router.post("")
-def rmt_avail_save(body: AvailSaveRequest, request: Request):
-    _check_month(body.month)
+def _typed_rows(body: AvailSaveRequest) -> list:
+    """The body's rows that carry a value, checked against the known row keys."""
     allowed = rmt_avail.form_keys()
     rows = []
     for r in body.rows:
@@ -74,8 +73,23 @@ def rmt_avail_save(body: AvailSaveRequest, request: Request):
              "app_typed": r.app_typed, "op_typed": r.op_typed, "remarks": _clean(r.remarks)}
         if any(v is not None for k, v in d.items() if k != "row_key"):
             rows.append(d)
+    return rows
+
+
+@router.post("")
+def rmt_avail_save(body: AvailSaveRequest, request: Request):
+    _check_month(body.month)
+    rows = _typed_rows(body)
     rmisc.save_rmt_avail_manual(body.month, rows, _user_email(request))
     return {"status": "ok", "rows": len(rows)}
+
+
+@router.post("/preview")
+def rmt_avail_preview(body: AvailSaveRequest):
+    """The report as it would be with these typed cells, nothing saved (the
+    entry form's live Availability / totals)."""
+    _check_month(body.month)
+    return rmt_avail.generate(body.month, {r["row_key"]: r for r in _typed_rows(body)})
 
 
 # ── Excel ────────────────────────────────────────────────────────────────────

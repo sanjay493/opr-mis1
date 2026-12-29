@@ -140,7 +140,8 @@ def compute(cells: dict, ipt: dict, manual: dict) -> list:
         row = {"key": key, "kind": kind, "label": spec["label"], "plant": spec["plant"],
                "remarks": typed.get("remarks"), "app": None, "op": None, "ipt": None,
                "export_qty": None, "ps_ic": None, "stock": None, "avail": None,
-               "app_mapped": False, "op_mapped": False, "op_is_app": False}
+               "app_mapped": False, "op_mapped": False, "op_is_app": False,
+               "editable": kind == "item", "has_stock": spec.get("avail") == "net_stock"}
         if kind == "item":
             m_app = _mapped(cells, spec["plant"], spec["app_items"], "app")
             m_op = _mapped(cells, spec["plant"], spec["items"], "op")
@@ -189,7 +190,10 @@ def _cells(month: str) -> dict:
     return main._op_cmp_cells(ALL_PLANTS, [month])
 
 
-def generate(month: str) -> dict:
-    manual = rmisc.rmt_avail_manual(month) or {}
+def generate(month: str, manual: dict | None = None) -> dict:
+    """The report for a month; `manual` (rmt_avail_manual's shape) replaces the
+    saved typed cells, for the form's unsaved preview."""
+    if manual is None:
+        manual = rmisc.rmt_avail_manual(month) or {}
     return {"month": month, "title": f"SAIL : Saleable Steel production plan and availability -{mon_label(month)}",
             "unit": "Unit:'000T", "rows": compute(_cells(month), _ipt_by_plant(month), manual)}
