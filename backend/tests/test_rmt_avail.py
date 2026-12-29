@@ -29,3 +29,66 @@ def test_save_read_replace(mysql_db):
     assert list(rmisc.rmt_avail_manual("2026-11")) == ["BSP.mm"]
     rmisc.save_rmt_avail_manual("2026-11", [], None)
     assert rmisc.rmt_avail_manual("2026-11") is None
+
+
+# ── rmt_avail.compute: mapping and the sheet's formulas ─────────────────────
+import pytest
+
+import rmt_avail
+
+
+def _by_key(rows):
+    return {r["key"]: r for r in rows}
+
+
+def _compute(cells=None, ipt=None, manual=None):
+    return _by_key(rmt_avail.compute(cells or {}, ipt or {}, manual or {}))
+
+
+def test_mapped_cells_and_net_availability():
+    r = _compute({("BSP", "WIRERODS"): {"app": 44.4314, "op": 44}},
+                 manual={"BSP.wire_rods": {"ps_ic": 3}})["BSP.wire_rods"]
+    assert (r["app"], r["op"], r["app_mapped"], r["op_mapped"], r["op_is_app"]) == (44.4314, 44, True, True, False)
+    assert r["avail"] == 41
+
+
+def test_ipt_lands_on_semis_and_reduces_availability():
+    r = _compute({("BSL", "Saleable Semis"): {"app": 50, "op": 60}}, ipt={"BSL": 60})
+    assert r["BSL.semis"]["ipt"] == 60 and r["BSL.semis"]["avail"] == 0
+    assert r["BSL.hrc"]["ipt"] is None
+
+
+def test_op_defaults_to_app_and_stock_rows_add_stock():
+    r = _compute(manual={"RSP.npm": {"app_typed": 107, "export_qty": 0.3, "ps_ic": 1, "stock": 2}})["RSP.npm"]
+    assert r["op_is_app"] and r["op"] == 107 and r["app_mapped"] is False
+    assert r["avail"] == pytest.approx(107 + 2 - 0.3 - 1)
+
+
+def test_typed_op_beats_db_and_zero_is_kept():
+    r = _compute({("DSP", "MM"): {"app": 38, "op": 38}}, manual={"DSP.mm": {"op_typed": 0}})["DSP.mm"]
+    assert r["op"] == 0 and r["avail"] == 0
+
+
+def test_missing_mapped_item_is_blank_and_ignored_in_totals():
+    out = _compute({("BSP", "MM"): {"app": 61, "op": 49}})
+    assert out["BSP.wire_rods"]["app"] is None and out["BSP.wire_rods"]["avail"] is None
+    assert out["BSP.total"]["app"] == 61 and out["BSP.total"]["op"] == 49
+
+
+def test_rsp_ssl_rows_are_left_out_of_the_total_and_groups_follow_the_sheet():
+    out = _compute(manual={"RSP.hrp_ssl_old": {"app_typed": 10}, "RSP.npm": {"app_typed": 107},
+                           "BSP.plates": {"app_typed": 120}, "BSP.mm": {"app_typed": 61},
+                           "DSP.mm": {"app_typed": 38}, "ISP.usm": {"app_typed": 59.5},
+                           "BSL.hrc": {"app_typed": 100}, "ASP.main": {"app_typed": 11.34}})
+    assert out["RSP.total"]["app"] == 107
+    assert out["G.5isp"]["app"] == 120 + 61 + 38 + 59.5 + 107 + 100
+    assert out["G.lp"]["app"] == 61 + 38 + 59.5          # BSP total - BSP plates + DSP + ISP
+    assert out["G.fp"]["app"] == 120 + 107 + 100         # BSP plates + RSP + BSL
+    assert out["G.sail"]["app"] == out["G.5isp"]["app"] + 11.34
+
+
+def test_every_key_is_unique_and_form_keys_are_the_editable_rows():
+    keys = [r["key"] for r in rmt_avail.ROWS]
+    assert len(keys) == len(set(keys))
+    assert "BSP.wire_rods" in rmt_avail.form_keys() and "BSP.total" in rmt_avail.form_keys()
+    assert "G.sail" in rmt_avail.form_keys()      # remarks can be typed on every row
