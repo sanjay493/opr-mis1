@@ -30,7 +30,9 @@ $trigger.Delay = 'PT10M'
 # S4U = run whether or not the user is signed in, no password stored, no visible window.
 $principal = New-ScheduledTaskPrincipal -UserId $me.Name -LogonType S4U -RunLevel Limited
 # By default a task does not start on battery, and stops when power is unplugged.
-$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+# Priority 4 = normal. The default (7) also means low disk priority, inherited by both
+# servers: on a busy disk after boot the backend took 10 minutes to open its port.
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Priority 4
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 
 Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -Name HiberbootEnabled -Value 0 -Type DWord
