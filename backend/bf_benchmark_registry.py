@@ -62,7 +62,8 @@ SAIL_BF_UNITS_BY_PLANT = {
 #
 # `better`: which direction counts as the best value in a row, for the
 # comparison table's per-row highlight — "low" for coke_rate/fuel_rate/
-# slag_rate (per direct instruction; nut_coke_rate is "high" since nut coke
+# slag_rate/carbon_rate/silicon_in_hm/sulphur_in_hm/total_heat_loss (per
+# direct instruction; nut_coke_rate is "high" since nut coke
 # substitutes costlier BF coke), "high" for every other
 # performance param, None for params that aren't a performance ranking
 # (working_volume_m3 is a fixed engineering spec, not something to rank).
@@ -89,7 +90,7 @@ BF_BENCHMARK_PARAMS = [
     {"key": "nut_coke_rate", "label": "Nut Coke Rate", "unit": UNIT.KG_THM, "static": False, "better": "high"},
     {"key": "cdi", "label": "CDI Rate", "unit": UNIT.KG_THM, "static": False, "better": "high"},
     {"key": "fuel_rate", "label": "Fuel Rate", "unit": UNIT.KG_THM, "static": False, "better": "low", "computed": True},
-    {"key": "carbon_rate", "label": "Carbon Rate", "unit": UNIT.KG_THM, "static": False, "better": "high"},
+    {"key": "carbon_rate", "label": "Carbon Rate", "unit": UNIT.KG_THM, "static": False, "better": "low"},
     {"key": "slag_rate", "label": "Slag Rate", "unit": UNIT.KG_THM, "static": False, "better": "low"},
     {"key": "hot_blast_temp", "label": "HBT", "unit": UNIT.DEG_C, "static": False, "better": "high"},
     {"key": "o2_enrichment", "label": "O2 Enrichment", "unit": UNIT.PCT, "static": False, "better": "high"},
@@ -110,10 +111,10 @@ BF_BENCHMARK_PARAMS = [
     {"key": "ash_in_coke", "label": "Coke Ash", "unit": UNIT.PCT, "static": False, "better": "low"},
     {"key": "tfe_in_sinter", "label": "Sinter Fe", "unit": UNIT.PCT, "static": False, "better": "high"},
     {"key": "raw_flux_addition", "label": "Raw Flux Addition", "unit": UNIT.KG_THM, "static": False, "better": "high"},
-    {"key": "silicon_in_hm", "label": "HM Silicon", "unit": UNIT.PCT, "static": False, "better": "high"},
-    {"key": "sulphur_in_hm", "label": "HM Sulphur", "unit": UNIT.PCT, "static": False, "better": "high"},
+    {"key": "silicon_in_hm", "label": "HM Silicon", "unit": UNIT.PCT, "static": False, "better": "low"},
+    {"key": "sulphur_in_hm", "label": "HM Sulphur", "unit": UNIT.PCT, "static": False, "better": "low"},
     {"key": "raft", "label": "RAFT", "unit": UNIT.DEG_C, "static": False, "better": "high"},
-    {"key": "total_heat_loss", "label": "Total Heat Loss", "unit": "Kcal/THM", "static": False, "better": "high"},
+    {"key": "total_heat_loss", "label": "Total Heat Loss", "unit": "Kcal/THM", "static": False, "better": "low"},
 
     # Added for the Large BFs (SAIL vs Non-SAIL) annexure report page — see
     # page_bf_large_annexure.py. No SAIL extractor writes any of these today

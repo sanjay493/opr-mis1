@@ -31,7 +31,7 @@ import techno_cumulative as _tc
 from techno_period import _weighted_combine
 from bf_benchmark_registry import BF_BENCHMARK_PARAMS, DYNAMIC_PARAM_KEYS, PARAM_BY_KEY, SAIL_BF_UNITS_BY_PLANT
 from api_bf_benchmark import _sail_period_values
-from page_bf_benchmark_export import _fmt as _fmt_bf_value
+from page_bf_benchmark_export import _fmt as _fmt_benchmark_value
 
 FURNACES = [
     {"key": f"{plant}:{unit}", "plant": plant, "unit": unit, "label": f"{plant} {unit}"}
@@ -49,6 +49,16 @@ FURNACE_BY_KEY = {f["key"]: f for f in FURNACES}
 # Million T) and Avg. Daily Prod = that production / calendar days.
 _PRODUCTION_KEYS = {"production", "avg_daily_rate"}
 _UNIT_OVERRIDES = {"production": "in T"}
+
+
+# Fractions of a percent — the benchmark format's whole numbers read 1 and 0.
+_DECIMALS = {"silicon_in_hm": 2, "sulphur_in_hm": 3}
+
+
+def _fmt_bf_value(v, key):
+    if v is not None and key in _DECIMALS:
+        return round(v, _DECIMALS[key])
+    return _fmt_benchmark_value(v, key)
 
 
 def _report_param(p: Dict) -> Dict:
@@ -204,6 +214,24 @@ def _days(ym: str) -> int:
     return _cal.monthrange(int(ym[:4]), int(ym[5:7]))[1]
 
 
+def _mark_best_worst(cells: List[Dict], better: Optional[str]) -> None:
+    """Set cell["mark"] = "best"/"worst" on one furnace's month cells, by the
+    parameter's registry `better` direction. Ranks the exact values, but
+    leaves the row unmarked when best and worst display as the same number."""
+    cells = [c for c in cells if c["value"] is not None]
+    if not better or not cells:
+        return
+    lo, hi = (pick(cells, key=lambda c: c["value"]) for pick in (min, max))
+    if lo["display"] == hi["display"]:
+        return
+    best, worst = (lo, hi) if better == "low" else (hi, lo)
+    for c in cells:
+        if c["value"] == best["value"]:
+            c["mark"] = "best"
+        elif c["value"] == worst["value"]:
+            c["mark"] = "worst"
+
+
 def build_range_report(furnaces: List[Dict], params: List[Dict], months: List[str]) -> Dict:
     """Custom (non-YTD-aligned) month range — one column per month (that
     month's own figure, read straight from techno_data), then, for a range of
@@ -212,7 +240,8 @@ def build_range_report(furnaces: List[Dict], params: List[Dict], months: List[st
     rule, using that furnace's own production during exactly these months
     as the weight (falls back to a plain average, with a warning, for any
     month the weight can't be resolved for — same fallback semantics as
-    every other cumulative calc in this app)."""
+    every other cumulative calc in this app). Each furnace's best and worst
+    month per parameter are marked (_mark_best_worst)."""
     month_labels = [_month_label(m) for m in months]
     cum_label = f"{month_labels[0]} - {month_labels[-1]} (Cumulative)" if len(months) > 1 else None
     weight_cache: Dict[tuple, Dict[str, float]] = {}
@@ -223,11 +252,21 @@ def build_range_report(furnaces: List[Dict], params: List[Dict], months: List[st
         key = pdef["key"]
         rows = []
         for f in furnaces:
+            production = _furnace_production_t(f["plant"], f["unit"], months, prod_cache)
+
+            def _mark(values):
+                # A 0 in a month with no production is a shutdown, not data.
+                _mark_best_worst(
+                    [values[label] for m, label in zip(months, month_labels)
+                     if values[label]["value"] != 0 or production.get(m)],
+                    pdef.get("better"))
+
             if key in _PRODUCTION_KEYS:
                 values = {
                     label: _production_cell(f["plant"], f["unit"], key, [m], prod_cache)
                     for m, label in zip(months, month_labels)
                 }
+                _mark(values)
                 if cum_label:
                     values[cum_label] = _production_cell(f["plant"], f["unit"], key, months, prod_cache)
                 rows.append({"furnace": f["label"], "values": values})
@@ -237,6 +276,7 @@ def build_range_report(furnaces: List[Dict], params: List[Dict], months: List[st
                 label: {"value": monthly.get(m), "display": _fmt_bf_value(monthly.get(m), key), "warnings": []}
                 for m, label in zip(months, month_labels)
             }
+            _mark(values)
             if cum_label:
                 values[cum_label] = _range_cell(f["plant"], f["unit"], key, months, weight_cache, month_cache)
             rows.append({"furnace": f["label"], "values": values})

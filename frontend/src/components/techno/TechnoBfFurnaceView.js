@@ -12,6 +12,14 @@ const fmtNum = (v) => fmtNum3(v, 2);
 // Production (t) and Avg. Daily Prod (TPD) come back as whole numbers.
 const fmtDisplay = (d) => (Number.isInteger(d) ? d.toLocaleString('en-IN') : d);
 
+// Best/worst month of a furnace's row, marked by the backend; worst is also
+// italic so the two differ without colour.
+const MARK_STYLE = {
+  best: { backgroundColor: '#ceead6', color: '#0d652d' },
+  worst: { backgroundColor: '#fad2cf', color: '#a50e0e', fontStyle: 'italic' },
+};
+const MARK_LABEL = { best: 'Best month', worst: 'Worst month' };
+
 export default function TechnoBfFurnaceView() {
   const def = getDefaultPeriod();
   const [meta, setMeta] = useState(null);
@@ -286,8 +294,8 @@ export default function TechnoBfFurnaceView() {
                           const fellBack = cd.method_used === 'average' && (cd.warnings || []).length > 0;
                           const computed = cd.value != null && (cd.warnings || []).some((w) => w.startsWith('No stored cumulative'));
                           return (
-                            <td key={label} style={{ ...cell, textAlign: 'right', fontWeight: 700 }}
-                              title={(cd.warnings || []).length ? cd.warnings.join(' ') : undefined}>
+                            <td key={label} style={{ ...cell, textAlign: 'right', fontWeight: 700, ...MARK_STYLE[cd.mark] }}
+                              title={[cd.mark && `${MARK_LABEL[cd.mark]} (${fmtNum3(cd.value, 3)})`, ...(cd.warnings || [])].filter(Boolean).join('. ') || undefined}>
                               {cd.display !== undefined && cd.display !== '' ? fmtDisplay(cd.display) : fmtNum(cd.value)}{fellBack ? '*' : ''}{computed ? '†' : ''}
                             </td>
                           );
@@ -300,6 +308,14 @@ export default function TechnoBfFurnaceView() {
             </tbody>
           </table>
           <div style={{ padding: '8px 12px', fontSize: '9pt', color: '#5f6368', borderTop: '1px solid #e8eaed' }}>
+            {mode === 'range' && (
+              <div style={{ marginBottom: '4px' }}>
+                {Object.keys(MARK_STYLE).map((m) => (
+                  <span key={m} style={{ ...MARK_STYLE[m], fontWeight: 700, padding: '1px 8px', marginRight: '8px' }}>{MARK_LABEL[m]}</span>
+                ))}
+                of each furnace, per parameter (not marked where neither higher nor lower is better)
+              </div>
+            )}
             * production-weight data was incomplete for one or more months in that range — a simple average is shown instead of the weighted/harmonic figure (hover the cell for detail).
             <br />† no stored cumulative for this furnace — computed from its monthly values instead.
           </div>
