@@ -48,8 +48,7 @@ def _group(key, label, terms):
 _plant("BSP", "BHILAI STEEL PLANT (BSP)")
 _item("BSP.wire_rods", "BSP", "Wire Rods", ["WIRERODS"])
 _item("BSP.mm", "BSP", "MM", ["MM"])
-_item("BSP.brm", "BSP", "Rounds & Bars (BRM)", ["BARS&RODMILL"],
-      app_items=["TMT BARS(MM)", "TMT COILS(WRM)", "OTHERS(WRM)", "LT STRS(MM)"])
+_item("BSP.brm", "BSP", "Rounds & Bars (BRM)", ["BARS&RODMILL"])
 _item("BSP.rsm", "BSP", "Rail (RSM)", ["RSM_RAIL"])
 _item("BSP.urm", "BSP", "Rail (URM)", ["URM_RAIL"])
 _item("BSP.hy_strs", "BSP", "Hy.Struls.")
