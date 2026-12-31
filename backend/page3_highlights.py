@@ -13,11 +13,12 @@ that in Python, so a single query does for all of it (and Conversion only
 has to be merged in once).
 
 Records are grouped into "sections" — one per period type that applies this
-month (annual / all-time-monthly / half-yearly / quarterly / same-month),
+month (annual / all-time-monthly / half-yearly / all-time-quarterly /
+same-quarter / same-month),
 each keeping every item that qualified for it. Page 3 has a fixed amount of
 room for this block, so sections are added highest-priority first (annual
-best-ever > all-time monthly record > half-yearly > quarterly > merely
-"best for this calendar month name", the last being weakest since it
+best-ever > all-time monthly record > half-yearly > all-time quarterly record
+> best for this quarter number > merely "best for this calendar month name", the last being weakest since it
 doesn't have to beat other months) up to a line budget, and whichever
 lowest-priority sections don't fit are dropped rather than truncated
 mid-list — every included section still shows all of its items. Quarter/
@@ -41,8 +42,9 @@ MAX_HIGHLIGHT_LINES = 9
 _TIER_ANNUAL     = 1
 _TIER_MONTH_EVER = 2
 _TIER_HALF       = 3
-_TIER_QUARTER    = 4
-_TIER_MONTH_SAME = 5
+_TIER_QUARTER_EVER = 4
+_TIER_QUARTER    = 5
+_TIER_MONTH_SAME = 6
 
 # (db item_name, display name)
 _ITEMS = [
@@ -189,8 +191,13 @@ def generate_page3_highlights(month: str) -> list:
                               if len(v['months']) == n_months_required}
             return out
 
-        def period_candidates(data, current_key, tier, headline, prev_label_of):
+        def period_candidates(data, current_key, tier, headline, prev_label_of, skip=()):
+            """Adds a line per item whose best bucket is current_key; returns
+            those items."""
+            found = set()
             for item in item_names:
+                if item in skip:
+                    continue
                 rows = sorted(({'key': k, 'total': t} for k, t in data[item].items()),
                                key=lambda r: r['total'], reverse=True)
                 if not rows or rows[0]['key'] != current_key or len(rows) < 2:
@@ -200,15 +207,27 @@ def generate_page3_highlights(month: str) -> list:
                     'line': f"{display_of[item]} :: {_fmt_mt(rows[0]['total'])} MT "
                             f"(Previous best {_fmt_mt(rows[1]['total'])} MT in {prev_label_of(rows[1]['key'])})",
                 })
+                found.add(item)
+            return found
 
         if is_q_end:
-            def qkey(rm):
-                m = int(rm[5:7])
-                return _fy_start_of(rm) if _QNUM_OF_MONTH[m] == qnum else None
+            def any_qkey(rm):
+                return (_fy_start_of(rm), _QNUM_OF_MONTH[int(rm[5:7])])
+
+            def q_label(key):
+                return f"{_Q_LABELS[key[1]]} {_fy_label(key[0])}"
+
+            # Best of all quarters first; the rest compete with the same
+            # quarter of other years only (as the monthly records do).
+            this_q = (fy_start, qnum)
+            quarters = period_totals(3, any_qkey)
+            ever = period_candidates(
+                quarters, this_q, _TIER_QUARTER_EVER,
+                "SAIL achieved best ever quarterly production for following", q_label)
+            same_q = {item: {k: t for k, t in d.items() if k[1] == qnum} for item, d in quarters.items()}
             period_candidates(
-                period_totals(3, qkey), fy_start, _TIER_QUARTER,
-                f"SAIL achieved best {_Q_LABELS[qnum]} {_fy_label(fy_start)} production for following",
-                lambda fy: f"{_Q_LABELS[qnum]} {_fy_label(fy)}")
+                same_q, this_q, _TIER_QUARTER,
+                f"SAIL achieved best {q_label(this_q)} production for following", q_label, skip=ever)
 
         if is_h_end:
             def hkey(rm):
